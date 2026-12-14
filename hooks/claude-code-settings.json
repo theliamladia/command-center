@@ -1,0 +1,9 @@
+{
+  "hooks": {
+    "Notification": [{ "hooks": [{ "type": "command", "command": "~/.claude/cc-report.sh" }] }],
+    "Stop": [{ "hooks": [{ "type": "command", "command": "~/.claude/cc-report.sh" }] }],
+    "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "~/.claude/cc-report.sh" }] }],
+    "SessionStart": [{ "hooks": [{ "type": "command", "command": "~/.claude/cc-report.sh" }] }],
+    "SessionEnd": [{ "hooks": [{ "type": "command", "command": "~/.claude/cc-report.sh" }] }]
+  }
+}

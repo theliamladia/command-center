@@ -1,0 +1,435 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+const ZONE = 'America/New_York';
+const POLL_MS = 20_000;
+
+const timeFmt = new Intl.DateTimeFormat('en-US', { timeZone: ZONE, hour: 'numeric', minute: '2-digit' });
+const dayFmt = new Intl.DateTimeFormat('en-US', { timeZone: ZONE, weekday: 'short', month: 'short', day: 'numeric' });
+const longDay = new Intl.DateTimeFormat('en-US', { timeZone: ZONE, weekday: 'long', month: 'long', day: 'numeric' });
+const keyFmt = new Intl.DateTimeFormat('en-CA', { timeZone: ZONE });
+
+function when(iso, now = Date.now()) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const diff = (now - d.getTime()) / 60000;
+  if (diff >= 0 && diff < 1) return 'Just now';
+  if (diff >= 0 && diff < 60) return Math.round(diff) + 'm ago';
+  const today = keyFmt.format(new Date(now));
+  const tomorrow = keyFmt.format(new Date(now + 86_400_000));
+  const yesterday = keyFmt.format(new Date(now - 86_400_000));
+  const k = keyFmt.format(d);
+  if (k === today) return 'Today ' + timeFmt.format(d);
+  if (k === tomorrow) return 'Tomorrow ' + timeFmt.format(d);
+  if (k === yesterday) return 'Yesterday ' + timeFmt.format(d);
+  return dayFmt.format(d);
+}
+
+function safe(url) {
+  return typeof url === 'string' && /^https:\/\//i.test(url) ? url : null;
+}
+
+const KIND_ICON = { Outlook: 'O', Teams: 'T', Run: 'R', 'Claude Code': 'C', Claude: 'C', You: 'Y', GitHub: 'G' };
+
+function Chip({ tone = 'plain', children }) {
+  return (
+    <span className={'chip chip-' + tone}>
+      <span className="chip-dot" aria-hidden="true" />
+      {children}
+    </span>
+  );
+}
+
+function Empty({ children }) {
+  return <p className="empty">{children}</p>;
+}
+
+function DecisionCard({ item, onAct, busy }) {
+  const link = safe(item.link);
+  return (
+    <article className="card decide-card">
+      <header className="card-top">
+        <span className={'src src-' + item.kind.replace(/\s/g, '')} aria-hidden="true">{KIND_ICON[item.kind] || '•'}</span>
+        <span className="src-name">{item.kind}</span>
+        <Chip tone="decide">Decide{item.at ? ' · ' + when(item.at) : ''}</Chip>
+      </header>
+      <h3 className="card-title">{item.title}</h3>
+      {item.from && item.from !== item.title ? <p className="card-from">{item.from}</p> : null}
+      {item.quote ? <blockquote className="quote">“{item.quote}”</blockquote> : null}
+      <footer className="card-actions">
+        {link ? (
+          <a className="link" href={link} target="_blank" rel="noreferrer">
+            {item.action || 'Open'} ↗
+          </a>
+        ) : (
+          <span />
+        )}
+        <span className="act-group">
+          <button className="btn btn-ghost" disabled={busy} onClick={() => onAct(item.key, 'later')}>Later</button>
+          <button className="btn" disabled={busy} onClick={() => onAct(item.key, 'done')}>Done</button>
+        </span>
+      </footer>
+    </article>
+  );
+}
+
+const TASK_TONE = { ok: 'ok', running: 'run', failed: 'bad', stuck: 'warn', paused: 'plain' };
+
+function TaskCard({ task }) {
+  const tone = TASK_TONE[task.state] || 'plain';
+  let label = 'Ready';
+  if (task.state === 'ok' && task.next_run_at) label = 'Ready · ' + when(task.next_run_at);
+  if (task.state === 'running') label = 'Running';
+  if (task.state === 'failed') label = 'Failed';
+  if (task.state === 'stuck') label = 'Stuck';
+  if (task.state === 'paused') label = task.note || 'Paused';
+  const link = safe(task.run_link) || 'https://claude.ai/code';
+  return (
+    <article className={'card task-card task-' + task.state}>
+      <header className="card-top">
+        <span className="src src-Run" aria-hidden="true">R</span>
+        <span className="src-name">{task.kind || 'Scheduled'}</span>
+        <Chip tone={tone}>{label}</Chip>
+      </header>
+      <h3 className="card-title">{task.name}</h3>
+      <dl className="meta">
+        <div>
+          <dt>Last run</dt>
+          <dd>{task.last_fired_at ? when(task.last_fired_at) + (task.last_status ? ' · ' + task.last_status : '') : 'Not yet'}</dd>
+        </div>
+        <div>
+          <dt>Next</dt>
+          <dd>{task.enabled && task.next_run_at ? when(task.next_run_at) : '—'}</dd>
+        </div>
+      </dl>
+      {task.state !== 'ok' && task.note ? <p className="note">{task.note}</p> : null}
+      {task.summary ? <blockquote className="quote">“{task.summary}”</blockquote> : null}
+      <footer className="card-actions">
+        <a className="link" href={link} target="_blank" rel="noreferrer">Open run ↗</a>
+      </footer>
+    </article>
+  );
+}
+
+const SESSION_LABEL = { waiting: 'Waiting on you', working: 'Working', idle: 'Finished turn', ended: 'Ended' };
+const SESSION_TONE = { waiting: 'decide', working: 'run', idle: 'ok', ended: 'plain' };
+
+function Section({ id, title, sub, right, children }) {
+  return (
+    <section className="section" id={id}>
+      <div className="section-head">
+        <div>
+          <h2 className="section-title">{title}</h2>
+          {sub ? <p className="section-sub">{sub}</p> : null}
+        </div>
+        {right}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+function LinkList({ items, empty, render }) {
+  if (!items.length) return <Empty>{empty}</Empty>;
+  return <ul className="rows">{items.map(render)}</ul>;
+}
+
+export default function Dashboard() {
+  const [state, setState] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [clock, setClock] = useState(() => Date.now());
+  const loading = useRef(false);
+
+  const load = useCallback(async () => {
+    if (loading.current) return;
+    loading.current = true;
+    try {
+      const res = await fetch('/api/state', { cache: 'no-store' });
+      if (res.status === 401) {
+        window.location.href = '/login';
+        return;
+      }
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || 'Could not load');
+      setState(body);
+      setError(null);
+    } catch (err) {
+      setError(String(err.message || err));
+    } finally {
+      loading.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+    const poll = setInterval(() => {
+      if (!document.hidden) load();
+    }, POLL_MS);
+    const tick = setInterval(() => setClock(Date.now()), 30_000);
+    const onVisible = () => {
+      if (!document.hidden) load();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      clearInterval(poll);
+      clearInterval(tick);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
+  }, [load]);
+
+  async function post(payload) {
+    setBusy(true);
+    try {
+      const res = await fetch('/api/decisions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'That was not saved');
+      await load();
+      return true;
+    } catch (err) {
+      setError(String(err.message || err));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function act(key, action) {
+    setState((s) => (s ? { ...s, decide: s.decide.filter((d) => d.key !== key) } : s));
+    await post({ key, action });
+  }
+
+  async function add(e) {
+    e.preventDefault();
+    const title = draft.trim();
+    if (!title) return;
+    if (await post({ action: 'add', title })) setDraft('');
+  }
+
+  const decide = state?.decide || [];
+  const tasks = state?.tasks || [];
+  const healthy = tasks.filter((t) => t.state === 'ok' || t.state === 'running').length;
+  const active = tasks.filter((t) => t.state !== 'paused').length;
+  const nextTask = tasks
+    .filter((t) => t.enabled && t.next_run_at && Date.parse(t.next_run_at) > clock)
+    .sort((a, b) => Date.parse(a.next_run_at) - Date.parse(b.next_run_at))[0];
+  const waitingSessions = (state?.sessions || []).filter((s) => s.state === 'waiting').length;
+  const sources = state?.sources || {};
+  const offline = Object.entries(sources).filter(([, s]) => !s.configured || !s.ok);
+
+  return (
+    <main className="shell">
+      <header className="hero">
+        <p className="eyebrow">
+          {longDay.format(new Date(clock))} · {timeFmt.format(new Date(clock))}
+          <span className={'live' + (error ? ' live-off' : '')}>{error ? 'Offline' : 'Live'}</span>
+        </p>
+        <h1 className="display">{decide.length ? 'What needs you.' : 'Nothing needs you.'}</h1>
+        <p className="lede">
+          {state ? (
+            <>
+              <b>{decide.length}</b> {decide.length === 1 ? 'thing is' : 'things are'} waiting on you.{' '}
+              {tasks.length ? (
+                <>
+                  <b>{healthy}</b> of <b>{active}</b> agents running clean.
+                </>
+              ) : (
+                'Agents appear after the first hourly sync.'
+              )}
+            </>
+          ) : (
+            'Loading…'
+          )}
+        </p>
+        <div className="stats">
+          <a className="stat" href="#decide">
+            <span className="stat-n">{state ? decide.length : '—'}</span>
+            <span className="stat-l">Decide</span>
+          </a>
+          <a className="stat" href="#agents">
+            <span className="stat-n">{state ? `${healthy}/${active}` : '—'}</span>
+            <span className="stat-l">Agents healthy</span>
+          </a>
+          <a className="stat" href="#sessions">
+            <span className="stat-n">{state ? waitingSessions : '—'}</span>
+            <span className="stat-l">Claude Code waiting</span>
+          </a>
+          <a className="stat stat-wide" href="#agents">
+            <span className="stat-n stat-small">{nextTask ? timeFmt.format(new Date(nextTask.next_run_at)) : '—'}</span>
+            <span className="stat-l">{nextTask ? 'Next: ' + nextTask.name : 'Next run'}</span>
+          </a>
+        </div>
+        {error ? <p className="warn">{error}</p> : null}
+      </header>
+
+      <Section
+        id="decide"
+        title="Decide"
+        sub="Failed or stuck runs, Claude Code waiting on approval, Teams chats waiting on your reply, Outlook flags from the last 14 days, open pull requests, and your own items."
+      >
+        <form className="add" onSubmit={add}>
+          <input
+            className="field"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            placeholder="Add something to decide"
+            aria-label="Add something to decide"
+            maxLength={200}
+          />
+          <button className="btn btn-primary" type="submit" disabled={busy || !draft.trim()}>Add</button>
+        </form>
+        {!state ? (
+          <div className="grid">{[0, 1, 2].map((i) => <div key={i} className="card skeleton" />)}</div>
+        ) : decide.length ? (
+          <div className="grid">
+            {decide.map((item) => (
+              <DecisionCard key={item.key} item={item} onAct={act} busy={busy} />
+            ))}
+          </div>
+        ) : (
+          <Empty>Clear. Nothing is waiting on you right now.</Empty>
+        )}
+      </Section>
+
+      <Section
+        id="agents"
+        title="Agents"
+        sub="Your scheduled tasks. Each run reports here when it finishes; the full list syncs hourly."
+        right={state?.tasksSynced ? <Chip>Synced · {when(state.tasksSynced, clock)}</Chip> : null}
+      >
+        {tasks.length ? (
+          <div className="grid">
+            {tasks.map((t) => (
+              <TaskCard key={t.id} task={t} />
+            ))}
+          </div>
+        ) : (
+          <Empty>No scheduled tasks reported yet.</Empty>
+        )}
+      </Section>
+
+      <Section id="sessions" title="Claude Code" sub="Sessions on your Mac, reported by Claude Code hooks the moment they change.">
+        <LinkList
+          items={state?.sessions || []}
+          empty="No sessions in the last 7 days. Add the hooks to start seeing them."
+          render={(s) => (
+            <li key={s.id} className="row">
+              <span className="row-main">
+                <span className="row-title">{s.project}</span>
+                {s.note ? <span className="row-sub">{s.note}</span> : null}
+              </span>
+              <Chip tone={SESSION_TONE[s.state]}>{SESSION_LABEL[s.state] || s.event}</Chip>
+              <span className="row-when">{when(s.at, clock)}</span>
+            </li>
+          )}
+        />
+      </Section>
+
+      <div className="split">
+        <Section
+          id="artifacts"
+          title="Artifacts"
+          right={state?.artifacts?.updated ? <Chip>Synced · {when(state.artifacts.updated, clock)}</Chip> : null}
+        >
+          <LinkList
+            items={(state?.artifacts?.items || []).slice(0, 12)}
+            empty="Appears after the first hourly sync."
+            render={(a, i) => (
+              <li key={(a.url || '') + i} className="row">
+                <span className="row-main">
+                  <span className="row-title">{a.title}</span>
+                  <span className="row-sub">{a.kind}</span>
+                </span>
+                <span className="row-when">{when(a.updated, clock)}</span>
+                {safe(a.url) ? (
+                  <a className="link" href={a.url} target="_blank" rel="noreferrer">Open ↗</a>
+                ) : null}
+              </li>
+            )}
+          />
+        </Section>
+
+        <Section id="chats" title="Chats" right={state?.chats?.updated ? <Chip>Synced · {when(state.chats.updated, clock)}</Chip> : null}>
+          <LinkList
+            items={(state?.chats?.items || []).slice(0, 12)}
+            empty="Appears after the first hourly sync."
+            render={(c, i) => (
+              <li key={(c.url || '') + i} className="row">
+                <span className="row-main">
+                  <span className="row-title">{c.title}</span>
+                </span>
+                <span className="row-when">{when(c.updated, clock)}</span>
+                {safe(c.url) ? (
+                  <a className="link" href={c.url} target="_blank" rel="noreferrer">Open ↗</a>
+                ) : null}
+              </li>
+            )}
+          />
+        </Section>
+      </div>
+
+      <div className="split">
+        <Section id="code" title="Code" sub="Repos by last push, live from GitHub.">
+          <LinkList
+            items={(state?.code || []).slice(0, 12)}
+            empty={sources.github?.configured === false ? 'Add GITHUB_TOKEN to see your repos.' : 'No repos.'}
+            render={(r) => (
+              <li key={r.full} className="row">
+                <span className="row-main">
+                  <span className="row-title">{r.name}</span>
+                  <span className="row-sub">{r.visibility}</span>
+                </span>
+                <span className="row-when">{when(r.pushed, clock)}</span>
+                <a className="link" href="https://claude.ai/code" target="_blank" rel="noreferrer">Claude Code ↗</a>
+                {safe(r.link) ? (
+                  <a className="link" href={r.link} target="_blank" rel="noreferrer">GitHub ↗</a>
+                ) : null}
+              </li>
+            )}
+          />
+        </Section>
+
+        <Section id="activity" title="Activity" sub="Everything Claude has reported, newest first.">
+          <LinkList
+            items={state?.activity || []}
+            empty="Nothing reported yet."
+            render={(e) => (
+              <li key={e.id} className="row">
+                <span className="row-main">
+                  <span className="row-title">{e.title}</span>
+                  <span className="row-sub">
+                    {e.kind === 'hook' ? e.source : e.kind === 'run' ? (e.status || '').replace('_', ' ') : e.detail}
+                  </span>
+                </span>
+                <span className="row-when">{when(e.created_at, clock)}</span>
+              </li>
+            )}
+          />
+        </Section>
+      </div>
+
+      <footer className="foot">
+        {offline.length ? (
+          offline.map(([name, s]) => (
+            <p key={name} className="foot-line">
+              <Chip tone={s.configured ? 'bad' : 'plain'}>{name}</Chip>{' '}
+              {s.configured ? s.error : 'Not connected yet. Add its keys in Vercel.'}
+            </p>
+          ))
+        ) : (
+          <p className="foot-line">All live sources connected.</p>
+        )}
+        <p className="foot-line">Updated {state ? when(state.now, clock) : '—'} · refreshes every 20 seconds while open.</p>
+      </footer>
+    </main>
+  );
+}

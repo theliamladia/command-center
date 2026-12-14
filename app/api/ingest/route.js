@@ -1,0 +1,99 @@
+import { NextResponse } from 'next/server';
+import { db, clip, safeLink } from '@/lib/db';
+import { isPushAllowed } from '@/lib/auth';
+
+export const dynamic = 'force-dynamic';
+
+const RUN_STATUS = new Set(['succeeded', 'failed', 'needs_you', 'running']);
+const SNAPSHOT_KINDS = new Set(['tasks', 'artifacts', 'chats']);
+
+function bad(message, status = 400) {
+  return NextResponse.json({ ok: false, error: message }, { status });
+}
+
+// Claude Code hook payloads arrive as-is from stdin. Only the event name, the
+// project folder name and a short notification message are kept. Prompts and
+// transcripts are never stored.
+async function hook(sql, body) {
+  const event = clip(body.hook_event_name, 40);
+  const session = clip(body.session_id, 120);
+  if (!event || !session) return bad('hook payload needs hook_event_name and session_id');
+  const project = clip(String(body.cwd || '').split(/[\\/]/).filter(Boolean).pop() || 'Claude Code', 80);
+  const message = event === 'Notification' ? clip(body.message, 300) : null;
+
+  await sql`INSERT INTO events (kind, source, title, detail, ref) VALUES ('hook', ${project}, ${event}, ${message}, ${session})`;
+
+  if (event === 'Notification') {
+    const open = await sql`SELECT id FROM decisions WHERE source = 'claude-code' AND ref = ${session} AND done_at IS NULL LIMIT 1`;
+    if (open.length) {
+      await sql`UPDATE decisions SET detail = ${message}, created_at = now(), snoozed_until = NULL WHERE id = ${open[0].id}`;
+    } else {
+      await sql`INSERT INTO decisions (title, detail, source, ref) VALUES (${'Claude Code is waiting in ' + project}, ${message}, 'claude-code', ${session})`;
+    }
+  } else if (['UserPromptSubmit', 'Stop', 'SessionEnd', 'SessionStart'].includes(event)) {
+    await sql`UPDATE decisions SET done_at = now() WHERE source = 'claude-code' AND ref = ${session} AND done_at IS NULL`;
+  }
+  return NextResponse.json({ ok: true });
+}
+
+export async function POST(request) {
+  if (!isPushAllowed(request)) return bad('unauthorized', 401);
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return bad('body must be JSON');
+  }
+  if (!body || typeof body !== 'object') return bad('body must be a JSON object');
+  const sql = await db();
+
+  if (body.hook_event_name) return hook(sql, body);
+
+  switch (body.type) {
+    case 'run': {
+      const task = clip(body.task, 200);
+      const status = String(body.status || '').toLowerCase();
+      if (!task || !RUN_STATUS.has(status)) return bad('run needs task and status (succeeded, failed, needs_you, running)');
+      const summary = clip(body.summary, 600);
+      const link = safeLink(body.link);
+      await sql`INSERT INTO events (kind, source, title, detail, status, link, ref) VALUES ('run', 'scheduled', ${task}, ${summary}, ${status}, ${link}, ${task})`;
+      if (status === 'failed' || status === 'needs_you') {
+        const title = status === 'failed' ? task + ' failed' : task + ' needs you';
+        const open = await sql`SELECT id FROM decisions WHERE source = 'run' AND ref = ${task} AND done_at IS NULL LIMIT 1`;
+        if (open.length) {
+          await sql`UPDATE decisions SET title = ${title}, detail = ${summary}, link = ${link}, created_at = now(), snoozed_until = NULL WHERE id = ${open[0].id}`;
+        } else {
+          await sql`INSERT INTO decisions (title, detail, link, source, ref) VALUES (${title}, ${summary}, ${link}, 'run', ${task})`;
+        }
+      } else if (status === 'succeeded') {
+        await sql`UPDATE decisions SET done_at = now() WHERE source = 'run' AND ref = ${task} AND done_at IS NULL`;
+      }
+      return NextResponse.json({ ok: true });
+    }
+    case 'snapshot': {
+      const kind = String(body.kind || '');
+      if (!SNAPSHOT_KINDS.has(kind) || !Array.isArray(body.items)) return bad('snapshot needs kind (tasks, artifacts, chats) and items[]');
+      const items = body.items.slice(0, 200).map((item) => {
+        const out = {};
+        for (const [k, v] of Object.entries(item || {}).slice(0, 20)) {
+          if (typeof v === 'boolean' || typeof v === 'number' || v === null) out[k] = v;
+          else if (k === 'url' || k === 'link') out[k] = safeLink(v);
+          else out[k] = clip(v, 400);
+        }
+        return out;
+      });
+      await sql`INSERT INTO snapshots (kind, items, updated_at) VALUES (${kind}, ${JSON.stringify(items)}::jsonb, now())
+                ON CONFLICT (kind) DO UPDATE SET items = EXCLUDED.items, updated_at = now()`;
+      await sql`INSERT INTO events (kind, source, title, detail) VALUES ('sync', 'scheduled', ${'Synced ' + kind}, ${items.length === 1 ? '1 item' : items.length + ' items'})`;
+      return NextResponse.json({ ok: true, count: items.length });
+    }
+    case 'decision': {
+      const title = clip(body.title, 200);
+      if (!title) return bad('decision needs title');
+      await sql`INSERT INTO decisions (title, detail, link, source, ref) VALUES (${title}, ${clip(body.detail, 600)}, ${safeLink(body.link)}, 'claude', ${clip(body.ref, 200)})`;
+      return NextResponse.json({ ok: true });
+    }
+    default:
+      return bad('type must be run, snapshot or decision');
+  }
+}
