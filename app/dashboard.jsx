@@ -305,7 +305,8 @@ function Chat({ m, clock, onChange }) {
     await fetch('/api/instruct', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: m.id, action: 'cancel', id }) });
     onChange();
   }
-  const queued = (m.instructions || []).filter((i) => i.status === 'open' || i.status === 'in_progress');
+  const recent = (i) => i.doneAt && clock - Date.parse(i.doneAt) < 6 * 3600_000;
+  const queued = (m.instructions || []).filter((i) => i.status === 'open' || i.status === 'in_progress' || (['done', 'failed', 'declined'].includes(i.status) && recent(i)));
   const list = msgs || [];
   return (
     <div className="chat">
@@ -339,8 +340,12 @@ function Chat({ m, clock, onChange }) {
         <ul className="chat-queue">
           {queued.map((i) => (
             <li key={i.id}>
-              <span>Queued for {when(m.run?.next, clock) || 'her next run'}: {i.text.replace(/^From chat: /, '')}</span>
-              {i.status === 'open' ? <button className="btn btn-ghost" onClick={() => cancel(i.id)}>Cancel</button> : <Chip tone="run">Working</Chip>}
+              <span>
+                {i.status === 'open' ? 'Queued: ' : i.status === 'in_progress' ? 'Working on: ' : ''}
+                {i.text.replace(/^From chat: /, '')}
+                {i.result && i.status !== 'open' ? <em className="chat-result"> {i.result}</em> : null}
+              </span>
+              {i.status === 'open' ? <button className="btn btn-ghost" onClick={() => cancel(i.id)}>Cancel</button> : <Chip tone={INSTR_TONE[i.status] || 'plain'}>{INSTR_LABEL[i.status] || i.status}</Chip>}
             </li>
           ))}
         </ul>
