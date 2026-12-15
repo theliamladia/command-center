@@ -621,3 +621,36 @@ body.chat-full-open .manager { backdrop-filter: none; }
 .chat-mic-on { background: #ff453a; border-color: #ff453a; color: #fff; }
 @media (prefers-reduced-motion: no-preference) { .chat-mic-on { animation: micpulse 1.4s ease-in-out infinite; } }
 @keyframes micpulse { 50% { box-shadow: 0 0 0 6px rgba(255, 69, 58, 0.25); } }
+
+/* Foldable phones (iPhone Duo). Folding and unfolding only resizes the page, so each
+   state gets its own layout and nothing reloads. Sizes are approximate CSS points. */
+/* Outer display, closed: narrow and short. Keep the top compact so Decide is on the first screen. */
+@media (max-width: 520px) and (max-height: 720px) {
+  .eyebrow { margin-bottom: 10px; }
+  .display { font-size: 32px; margin-bottom: 8px; }
+  .lede { font-size: 15px; margin-bottom: 14px; }
+  .stat { padding: 10px 12px; gap: 2px; }
+  .stat-n { font-size: 26px; }
+  .section { margin-top: 28px; }
+  .chat-thread { max-height: 46dvh; }
+}
+/* Inner display, open, held upright: wide enough for four stats and two columns of cards. */
+@media (min-width: 560px) and (max-width: 700px) {
+  .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .display { font-size: 44px; }
+  .stat-l { white-space: normal; }
+  .chat-thread { max-height: 50dvh; }
+  .bubble { max-width: 78%; }
+}
+/* Inner display, open, held sideways: one manager on each half of the fold. */
+@media (min-width: 701px) and (max-width: 1000px) {
+  .shell { padding: max(24px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(48px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left)); }
+  .managers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  .manager { padding: 18px 16px 16px; }
+  .display { font-size: 46px; }
+  .section { margin-top: 44px; }
+}
+@media (min-width: 701px) and (max-width: 1000px) and (max-height: 700px) {
+  .chat-thread { max-height: 52dvh; }
+}
