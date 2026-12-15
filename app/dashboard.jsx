@@ -266,61 +266,83 @@ function ReportBody({ body }) {
 const INSTR_LABEL = { open: 'Queued', in_progress: 'Working', done: 'Done', failed: 'Failed', declined: 'Declined', cancelled: 'Cancelled' };
 const INSTR_TONE = { open: 'plain', in_progress: 'run', done: 'ok', failed: 'bad', declined: 'warn', cancelled: 'plain' };
 
-function Instructions({ m, clock, onChange }) {
+function Chat({ m, clock, onChange }) {
+  const [msgs, setMsgs] = useState(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
-  async function send(payload) {
+  const box = useRef(null);
+  useEffect(() => {
+    fetch('/api/chat?agent=' + m.id, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((b) => setMsgs(b.messages || []))
+      .catch(() => setMsgs([]));
+  }, [m.id]);
+  useEffect(() => {
+    if (box.current) box.current.scrollTop = box.current.scrollHeight;
+  }, [msgs, busy]);
+  async function submit(e) {
+    e.preventDefault();
+    const t = text.trim();
+    if (!t || busy) return;
     setBusy(true);
     setErr(null);
+    setText('');
+    setMsgs((cur) => [...(cur || []), { id: 'tmp', role: 'user', text: t, at: new Date().toISOString() }]);
     try {
-      const res = await fetch('/api/instruct', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: m.id, ...payload }) });
+      const res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: m.id, text: t }) });
       const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error || 'That was not saved');
-      await onChange();
-      return true;
-    } catch (e) {
-      setErr(String(e.message || e));
-      return false;
+      if (body.messages) setMsgs(body.messages);
+      if (!res.ok) throw new Error(body.error || 'Not sent');
+      onChange();
+    } catch (e2) {
+      setErr(String(e2.message || e2));
     } finally {
       setBusy(false);
     }
   }
-  async function submit(e) {
-    e.preventDefault();
-    const t = text.trim();
-    if (t && (await send({ text: t }))) setText('');
+  async function cancel(id) {
+    await fetch('/api/instruct', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: m.id, action: 'cancel', id }) });
+    onChange();
   }
-  const items = m.instructions || [];
+  const queued = (m.instructions || []).filter((i) => i.status === 'open' || i.status === 'in_progress');
+  const list = msgs || [];
   return (
-    <div className="instr">
-      <form className="add instr-form" onSubmit={submit}>
-        <input className="field" value={text} onChange={(e) => setText(e.target.value)} placeholder={'Tell ' + m.name + '…'} aria-label={'Tell ' + m.name} maxLength={1000} />
-        <button className="btn btn-primary" type="submit" disabled={busy || !text.trim()}>Send</button>
-      </form>
+    <div className="chat">
+      <div className="chat-thread" ref={box}>
+        {msgs === null ? <p className="chat-empty">Loading…</p> : null}
+        {msgs && !list.length ? <p className="chat-empty">Message {m.name}. She answers in seconds.</p> : null}
+        {list.map((x, i) => {
+          const mine = x.role === 'user';
+          const nextSame = list[i + 1] && list[i + 1].role === x.role;
+          return (
+            <div key={x.id + '-' + i} className={'bubble-row ' + (mine ? 'bubble-me' : 'bubble-her')}>
+              {!mine ? (nextSame ? <span className="bubble-av-gap" /> : <img className="bubble-av" src={m.avatar} alt="" aria-hidden="true" />) : null}
+              <span className={'bubble' + (nextSame ? '' : ' bubble-tail')}>{x.text}</span>
+            </div>
+          );
+        })}
+        {busy ? (
+          <div className="bubble-row bubble-her">
+            <img className="bubble-av" src={m.avatar} alt="" aria-hidden="true" />
+            <span className="bubble bubble-tail typing"><i /><i /><i /></span>
+          </div>
+        ) : null}
+      </div>
       {err ? <p className="warn">{err}</p> : null}
-      {items.length ? (
-        <ul className="instr-list">
-          {items.map((i) => (
-            <li key={i.id} className="instr-row">
-              <span className="instr-main">
-                <span className="instr-text">{i.text}</span>
-                {i.result ? <span className="instr-result">{i.result}</span> : null}
-              </span>
-              <span className="instr-side">
-                <Chip tone={INSTR_TONE[i.status] || 'plain'}>{INSTR_LABEL[i.status] || i.status}</Chip>
-                {i.status === 'open' ? (
-                  <button className="btn btn-ghost" disabled={busy} onClick={() => send({ action: 'cancel', id: i.id })}>Cancel</button>
-                ) : (
-                  <span className="row-when">{when(i.doneAt || i.at, clock)}</span>
-                )}
-              </span>
+      <form className="chat-form" onSubmit={submit}>
+        <input className="chat-input" value={text} onChange={(e) => setText(e.target.value)} placeholder={'Message ' + m.name} aria-label={'Message ' + m.name} maxLength={2000} enterKeyHint="send" />
+        <button className="chat-send" type="submit" disabled={busy || !text.trim()} aria-label="Send">↑</button>
+      </form>
+      {queued.length ? (
+        <ul className="chat-queue">
+          {queued.map((i) => (
+            <li key={i.id}>
+              <span>Queued for {when(m.run?.next, clock) || 'her next run'}: {i.text.replace(/^From chat: /, '')}</span>
+              {i.status === 'open' ? <button className="btn btn-ghost" onClick={() => cancel(i.id)}>Cancel</button> : <Chip tone="run">Working</Chip>}
             </li>
           ))}
         </ul>
-      ) : null}
-      {items.some((i) => i.status === 'open') && m.run?.next ? (
-        <p className="manager-meta">{m.name} picks this up on her next run · {when(m.run.next, clock)}</p>
       ) : null}
     </div>
   );
@@ -376,7 +398,7 @@ function ManagerCard({ m, clock, onChange }) {
       ) : (
         <p className="manager-headline manager-quiet">No report yet. The first one lands after the next run.</p>
       )}
-      <Instructions m={m} clock={clock} onChange={onChange} />
+      <Chat m={m} clock={clock} onChange={onChange} />
       <details className="manager-team">
         <summary className="manager-meta">Team · {healthy} of {m.team.length} running clean</summary>
         <ul className="team-list">
