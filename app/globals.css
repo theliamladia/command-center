@@ -483,3 +483,5 @@ a { color: inherit; }
 .instr-result { font-size: 13px; color: var(--mute); overflow-wrap: anywhere; }
 .instr-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .src-img { object-fit: cover; padding: 0; border-radius: 50%; background: #d9cdf5; }
+
+.note-quiet { color: var(--mute); }

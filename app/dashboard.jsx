@@ -79,13 +79,14 @@ function DecisionCard({ item, onAct, busy }) {
   );
 }
 
-const TASK_TONE = { ok: 'ok', running: 'run', failed: 'bad', stuck: 'warn', paused: 'plain' };
+const TASK_TONE = { ok: 'ok', running: 'run', checking: 'plain', failed: 'bad', stuck: 'warn', paused: 'plain' };
 
 function TaskCard({ task }) {
   const tone = TASK_TONE[task.state] || 'plain';
   let label = 'Ready';
   if (task.state === 'ok' && task.next_run_at) label = 'Ready · ' + when(task.next_run_at);
   if (task.state === 'running') label = 'Running';
+  if (task.state === 'checking') label = 'Checking';
   if (task.state === 'failed') label = 'Failed';
   if (task.state === 'stuck') label = 'Stuck';
   if (task.state === 'paused') label = task.note || 'Paused';
@@ -101,14 +102,14 @@ function TaskCard({ task }) {
       <dl className="meta">
         <div>
           <dt>Last run</dt>
-          <dd>{task.last_fired_at ? when(task.last_fired_at) + (task.last_status ? ' · ' + task.last_status : '') : 'Not yet'}</dd>
+          <dd>{task.last_fired_at ? when(task.last_fired_at) + (task.last_status ? ' · ' + String(task.last_status).toLowerCase() : '') : 'Not yet'}</dd>
         </div>
         <div>
           <dt>Next</dt>
           <dd>{task.enabled && task.next_run_at ? when(task.next_run_at) : '—'}</dd>
         </div>
       </dl>
-      {task.state !== 'ok' && task.note ? <p className="note">{task.note}</p> : null}
+      {task.state !== 'ok' && task.note ? <p className={task.state === 'checking' ? 'note note-quiet' : 'note'}>{task.note}</p> : null}
       {task.summary ? <blockquote className="quote">“{task.summary}”</blockquote> : null}
       <footer className="card-actions">
         <a className="link" href={link} target="_blank" rel="noreferrer">Open run ↗</a>
@@ -128,6 +129,7 @@ function teamLabel(t, clock) {
   if (t.state === 'failed') return 'Failed';
   if (t.state === 'stuck') return 'Stuck';
   if (t.state === 'running') return 'Running';
+  if (t.state === 'checking') return 'Checking';
   return t.note || 'Paused';
 }
 
@@ -313,7 +315,7 @@ function Instructions({ m, clock, onChange }) {
 
 function ManagerCard({ m, clock, onChange }) {
   const st = MANAGER_STATUS[m.status] || MANAGER_STATUS.on_track;
-  const healthy = m.team.filter((t) => t.state === 'ok' || t.state === 'running').length;
+  const healthy = m.team.filter((t) => ['ok', 'running', 'checking'].includes(t.state)).length;
   return (
     <article className={'manager manager-' + m.id} id={m.id}>
       <header className="manager-top">
@@ -482,7 +484,7 @@ export default function Dashboard() {
 
   const decide = state?.decide || [];
   const tasks = state?.tasks || [];
-  const healthy = tasks.filter((t) => t.state === 'ok' || t.state === 'running').length;
+  const healthy = tasks.filter((t) => ['ok', 'running', 'checking'].includes(t.state)).length;
   const active = tasks.filter((t) => t.state !== 'paused').length;
   const nextTask = tasks
     .filter((t) => t.enabled && t.next_run_at && Date.parse(t.next_run_at) > clock)
