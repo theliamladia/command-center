@@ -313,6 +313,7 @@ function Chat({ m, clock, onChange }) {
         {msgs === null ? <p className="chat-empty">Loading…</p> : null}
         {msgs && !list.length ? <p className="chat-empty">Message {m.name}. She answers in seconds.</p> : null}
         {list.map((x, i) => {
+          if (x.role === 'note') return <p key={x.id + '-' + i} className="chat-note">In Claude chat · {x.text}</p>;
           const mine = x.role === 'user';
           const nextSame = list[i + 1] && list[i + 1].role === x.role;
           return (
