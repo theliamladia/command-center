@@ -118,7 +118,27 @@ export async function POST(request) {
       const headline = clip(body.headline, 240);
       if (!headline) return bad('report needs headline');
       const status = ['on_track', 'watching', 'needs_you'].includes(body.status) ? body.status : 'on_track';
-      await sql`INSERT INTO events (kind, source, title, detail, status, ref) VALUES ('report', ${agent.id}, ${headline}, ${clip(body.body, 6000)}, ${status}, ${agent.id})`;
+      // body is plain text, or a structured report: {needs, today, emails, waitlist, watching}.
+      let text = null;
+      if (body.body && typeof body.body === 'object') {
+        const r = body.body;
+        const list = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
+        const str = (v, n = 300) => (v === null || v === undefined ? null : clip(String(v), n));
+        const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+        const clean = {
+          v: 2,
+          needs: list(r.needs, 8).map((x) => str(x)),
+          today: list(r.today, 10).map((x) => ({ task: str(x?.task, 80), state: ['ok', 'quiet', 'miss', 'warn'].includes(x?.state) ? x.state : 'ok', text: str(x?.text) })),
+          emails: list(r.emails, 20).map((x) => ({ email: str(x?.email, 20), status: str(x?.status, 30), date: str(x?.date, 20), open: num(x?.open), click: num(x?.click), responses: num(x?.responses), kind: str(x?.kind, 20) })),
+          waitlist: r.waitlist && typeof r.waitlist === 'object' ? { total: num(r.waitlist.total), new: num(r.waitlist.new), latest: str(r.waitlist.latest, 200) } : null,
+          watching: list(r.watching, 8).map((x) => str(x)),
+        };
+        text = JSON.stringify(clean);
+        if (text.length > 12000) return bad('report body too large');
+      } else {
+        text = clip(body.body, 6000);
+      }
+      await sql`INSERT INTO events (kind, source, title, detail, status, ref) VALUES ('report', ${agent.id}, ${headline}, ${text}, ${status}, ${agent.id})`;
       return NextResponse.json({ ok: true });
     }
     default:

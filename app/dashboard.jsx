@@ -127,6 +127,123 @@ function teamLabel(t, clock) {
   return t.note || 'Paused';
 }
 
+
+const TODAY_MARK = { ok: '✓', quiet: '–', miss: '✕', warn: '!' };
+
+function parseReport(body) {
+  if (!body) return null;
+  try {
+    const r = JSON.parse(body);
+    if (r && r.v === 2) return r;
+  } catch {}
+  // Older plain-text reports: HEADING lines with lines under them.
+  const out = { v: 0, sections: [] };
+  let cur = null;
+  for (const raw of String(body).split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (/^[A-Z][A-Z ]{2,}$/.test(line)) {
+      cur = { title: line.charAt(0) + line.slice(1).toLowerCase(), items: [] };
+      out.sections.push(cur);
+    } else {
+      if (!cur) { cur = { title: 'Notes', items: [] }; out.sections.push(cur); }
+      cur.items.push(line);
+    }
+  }
+  return out;
+}
+
+function pct(v) {
+  return typeof v === 'number' ? v.toFixed(1) + '%' : '—';
+}
+
+function ReportBody({ body }) {
+  const r = parseReport(body);
+  if (!r) return null;
+  if (r.v !== 2) {
+    return (
+      <div className="rep">
+        {r.sections.map((sec, i) => (
+          <section key={i} className={'rep-sec' + (/needs/i.test(sec.title) ? ' rep-needs' : '')}>
+            <h4 className="rep-h">{sec.title}</h4>
+            <ul className="rep-list">{sec.items.map((t, j) => <li key={j}>{t}</li>)}</ul>
+          </section>
+        ))}
+      </div>
+    );
+  }
+  const sent = (r.emails || []).filter((e) => typeof e.open === 'number');
+  return (
+    <div className="rep">
+      {r.needs?.length ? (
+        <section className="rep-sec rep-needs">
+          <h4 className="rep-h">Needs you</h4>
+          <ul className="rep-list">{r.needs.map((t, i) => <li key={i}>{t}</li>)}</ul>
+        </section>
+      ) : null}
+      {r.today?.length ? (
+        <section className="rep-sec">
+          <h4 className="rep-h">Today</h4>
+          <ul className="rep-today">
+            {r.today.map((t, i) => (
+              <li key={i} className={'rep-t rep-t-' + t.state}>
+                <span className="rep-mark" aria-hidden="true">{TODAY_MARK[t.state] || '·'}</span>
+                <span className="rep-t-main">
+                  <span className="rep-t-task">{t.task}</span>
+                  <span className="rep-t-text">{t.text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {r.emails?.length ? (
+        <section className="rep-sec">
+          <h4 className="rep-h">
+            Email series <span className="rep-sub">{sent.length} of {r.emails.length} sent</span>
+          </h4>
+          <div className="rep-table-wrap">
+            <table className="rep-table">
+              <thead>
+                <tr><th>Email</th><th>Open</th><th>Click</th><th>Responses</th><th>Status</th></tr>
+              </thead>
+              <tbody>
+                {r.emails.map((e, i) => (
+                  <tr key={i} className={typeof e.open === 'number' ? '' : 'rep-row-muted'}>
+                    <td>{e.email}</td>
+                    <td>{pct(e.open)}</td>
+                    <td>{pct(e.click)}</td>
+                    <td>{typeof e.responses === 'number' ? e.responses + (e.kind ? ' ' + e.kind : '') : '—'}</td>
+                    <td>{e.status}{e.date ? ' · ' + e.date : ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      ) : null}
+      {r.waitlist ? (
+        <section className="rep-sec rep-wait">
+          <h4 className="rep-h">Waitlist</h4>
+          <p className="rep-wait-line">
+            <span className="rep-big">{r.waitlist.total ?? '—'}</span>
+            <span className="rep-wait-text">
+              signups{typeof r.waitlist.new === 'number' ? ' · ' + (r.waitlist.new ? '+' + r.waitlist.new + ' new' : 'none new') : ''}
+              {r.waitlist.latest ? <span className="rep-t-text">Latest: {r.waitlist.latest}</span> : null}
+            </span>
+          </p>
+        </section>
+      ) : null}
+      {r.watching?.length ? (
+        <section className="rep-sec">
+          <h4 className="rep-h">Watching</h4>
+          <ul className="rep-list">{r.watching.map((t, i) => <li key={i}>{t}</li>)}</ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
 function ManagerCard({ m, clock }) {
   const st = MANAGER_STATUS[m.status] || MANAGER_STATUS.on_track;
   const healthy = m.team.filter((t) => t.state === 'ok' || t.state === 'running').length;
@@ -168,7 +285,7 @@ function ManagerCard({ m, clock }) {
           {m.report.body ? (
             <details className="manager-report">
               <summary>Full report · {when(m.report.at, clock)}</summary>
-              <div className="manager-body">{m.report.body}</div>
+              <ReportBody body={m.report.body} />
             </details>
           ) : (
             <p className="manager-meta">Reported {when(m.report.at, clock)}</p>

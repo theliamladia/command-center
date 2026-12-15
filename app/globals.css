@@ -443,3 +443,32 @@ a { color: inherit; }
 .manager-team[open] .team-list { margin-top: 10px; }
 
 .manager-run { padding: 10px 0 2px; border-top: 1px solid var(--line); }
+
+/* Manager report */
+.rep { margin-top: 12px; display: flex; flex-direction: column; gap: 16px; }
+.rep-sec { min-width: 0; }
+.rep-h { margin: 0 0 8px; font-size: 11px; font-weight: 600; color: var(--mute); text-transform: uppercase; letter-spacing: 0.09em; display: flex; gap: 8px; align-items: baseline; }
+.rep-sub { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--faint); }
+.rep-list { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 14px; line-height: 1.55; }
+.rep-list li + li { margin-top: 4px; }
+.rep-needs { padding: 12px 14px; border-radius: 14px; background: rgba(233, 216, 180, 0.07); border: 1px solid rgba(233, 216, 180, 0.25); }
+.rep-needs .rep-h { color: var(--decide); }
+.rep-needs .rep-list { color: var(--ink); }
+.rep-today { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rep-t { display: flex; gap: 10px; align-items: flex-start; }
+.rep-mark { flex: none; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; font-weight: 700; margin-top: 1px; background: rgba(255,255,255,0.06); color: var(--mute); }
+.rep-t-ok .rep-mark { background: rgba(127, 212, 163, 0.15); color: var(--ok); }
+.rep-t-miss .rep-mark { background: rgba(255, 125, 110, 0.15); color: var(--bad); }
+.rep-t-warn .rep-mark { background: rgba(243, 194, 107, 0.15); color: var(--warn); }
+.rep-t-main { display: flex; flex-direction: column; min-width: 0; }
+.rep-t-task { font-size: 14px; color: var(--ink); }
+.rep-t-text { font-size: 13px; color: var(--mute); overflow-wrap: anywhere; }
+.rep-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.rep-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.rep-table th { text-align: left; font-weight: 500; color: var(--faint); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.rep-table td { padding: 7px 10px; border-top: 1px solid var(--line); color: var(--ink-2); white-space: nowrap; }
+.rep-table tr:first-child td { border-top: 0; }
+.rep-row-muted td { color: var(--faint); }
+.rep-wait-line { margin: 0; display: flex; align-items: center; gap: 12px; }
+.rep-big { font-family: var(--serif); font-size: 34px; line-height: 1; }
+.rep-wait-text { display: flex; flex-direction: column; font-size: 14px; color: var(--ink-2); }
