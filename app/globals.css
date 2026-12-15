@@ -441,3 +441,5 @@ a { color: inherit; }
 .manager-team summary::after { content: '  +'; }
 .manager-team[open] summary::after { content: '  \2212'; }
 .manager-team[open] .team-list { margin-top: 10px; }
+
+.manager-run { padding: 10px 0 2px; border-top: 1px solid var(--line); }

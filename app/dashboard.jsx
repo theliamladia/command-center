@@ -144,6 +144,24 @@ function ManagerCard({ m, clock }) {
         </span>
         <Chip tone={st.tone}>{st.label}{m.open ? ' · ' + m.open : ''}</Chip>
       </header>
+      {m.run ? (
+        <dl className="meta manager-run">
+          <div>
+            <dt>Last report</dt>
+            <dd>{m.run.last ? when(m.run.last, clock) + (m.run.lastStatus ? ' · ' + m.run.lastStatus : '') : 'Not yet'}</dd>
+          </div>
+          <div>
+            <dt>Next report</dt>
+            <dd>{m.run.next ? when(m.run.next, clock) : '—'}</dd>
+          </div>
+          {m.run.state === 'failed' || m.run.state === 'stuck' ? (
+            <div>
+              <dt>Her run</dt>
+              <dd className="note">{m.run.note}</dd>
+            </div>
+          ) : null}
+        </dl>
+      ) : null}
       {m.report ? (
         <>
           <p className="manager-headline">{m.report.headline}</p>
