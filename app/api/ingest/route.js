@@ -114,6 +114,15 @@ export async function POST(request) {
     }
     case 'instruction': {
       const agent = managerById(String(body.agent || ''));
+      // An order Liam gave the manager directly in a chat: log it on her card as already handled.
+      if (agent && body.id === undefined && body.text) {
+        const st = ['done', 'failed', 'declined'].includes(body.status) ? body.status : 'done';
+        const text = clip(String(body.text).trim(), 1000);
+        const result = clip(body.result, 600);
+        await sql`INSERT INTO instructions (agent, text, status, result, done_at) VALUES (${agent.id}, ${'In chat: ' + text}, ${st}, ${result}, now())`;
+        await sql`INSERT INTO events (kind, source, title, detail, status) VALUES ('instruction', ${agent.id}, ${agent.name + ' ' + st + ' (chat)'}, ${result}, ${st})`;
+        return NextResponse.json({ ok: true });
+      }
       const id = Number(body.id);
       const status = ['done', 'failed', 'declined', 'in_progress'].includes(body.status) ? body.status : null;
       if (!agent || !Number.isInteger(id) || !status) return bad('instruction needs agent, id and status (done, failed, declined, in_progress)');
