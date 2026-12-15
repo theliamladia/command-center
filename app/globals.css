@@ -219,6 +219,7 @@ a { color: inherit; }
 .src-ClaudeCode, .src-Claude { background: #e8a07a; }
 .src-You { background: #d6d3cb; }
 .src-GitHub { background: #c7cbd3; }
+.src-Katya { background: linear-gradient(135deg, #f2b6c6, #c98bf0); }
 .src-name { color: var(--mute); font-size: 13px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .card-title {
@@ -389,3 +390,47 @@ a { color: inherit; }
   .row-main { flex-basis: 100%; }
   .stat-n { font-size: 32px; }
 }
+
+/* Managers */
+.managers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 16px; }
+.manager {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 22px 22px 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  backdrop-filter: blur(8px);
+  min-width: 0;
+}
+.manager-katya { background: linear-gradient(160deg, rgba(201, 139, 240, 0.09), rgba(24, 24, 28, 0.85) 45%); }
+.manager-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.avatar {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-family: var(--serif);
+  font-size: 22px;
+  color: #141216;
+  background: linear-gradient(135deg, #f2b6c6, #c98bf0);
+  box-shadow: 0 0 0 3px rgba(201, 139, 240, 0.18);
+}
+.manager-who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.manager-name { font-family: var(--serif); font-size: 22px; line-height: 1.1; }
+.manager-title { color: var(--mute); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.manager-headline { margin: 0; font-family: var(--serif); font-size: 19px; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+.manager-quiet { color: var(--mute); font-size: 16px; }
+.manager-meta { margin: 0; color: var(--mute); font-size: 12px; text-transform: uppercase; letter-spacing: 0.07em; }
+.manager-report summary { cursor: pointer; color: var(--mute); font-size: 13px; list-style: none; }
+.manager-report summary::-webkit-details-marker { display: none; }
+.manager-report summary::before { content: '+ '; }
+.manager-report[open] summary::before { content: '\2212  '; }
+.manager-body { margin-top: 10px; white-space: pre-line; color: var(--ink-2); font-size: 14px; line-height: 1.6; overflow-wrap: anywhere; }
+.manager-team { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.team-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.team-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; min-width: 0; }
+.team-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }

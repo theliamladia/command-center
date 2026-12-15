@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db, clip, safeLink } from '@/lib/db';
 import { isPushAllowed } from '@/lib/auth';
+import { managerById } from '@/lib/managers';
 
 export const dynamic = 'force-dynamic';
 
@@ -90,10 +91,37 @@ export async function POST(request) {
     case 'decision': {
       const title = clip(body.title, 200);
       if (!title) return bad('decision needs title');
-      await sql`INSERT INTO decisions (title, detail, link, source, ref) VALUES (${title}, ${clip(body.detail, 600)}, ${safeLink(body.link)}, 'claude', ${clip(body.ref, 200)})`;
+      const agent = body.agent ? managerById(String(body.agent)) : null;
+      if (body.agent && !agent) return bad('unknown agent');
+      const source = agent ? agent.id : 'claude';
+      const ref = clip(body.ref, 200);
+      if (ref) {
+        const open = await sql`SELECT id FROM decisions WHERE source = ${source} AND ref = ${ref} AND done_at IS NULL LIMIT 1`;
+        if (open.length) {
+          await sql`UPDATE decisions SET title = ${title}, detail = ${clip(body.detail, 600)}, link = ${safeLink(body.link)} WHERE id = ${open[0].id}`;
+          return NextResponse.json({ ok: true, updated: true });
+        }
+      }
+      await sql`INSERT INTO decisions (title, detail, link, source, ref) VALUES (${title}, ${clip(body.detail, 600)}, ${safeLink(body.link)}, ${source}, ${ref})`;
+      return NextResponse.json({ ok: true });
+    }
+    case 'resolve': {
+      const agent = managerById(String(body.agent || ''));
+      const ref = clip(body.ref, 200);
+      if (!agent || !ref) return bad('resolve needs agent and ref');
+      await sql`UPDATE decisions SET done_at = now() WHERE source = ${agent.id} AND ref = ${ref} AND done_at IS NULL`;
+      return NextResponse.json({ ok: true });
+    }
+    case 'report': {
+      const agent = managerById(String(body.agent || ''));
+      if (!agent) return bad('report needs a known agent');
+      const headline = clip(body.headline, 240);
+      if (!headline) return bad('report needs headline');
+      const status = ['on_track', 'watching', 'needs_you'].includes(body.status) ? body.status : 'on_track';
+      await sql`INSERT INTO events (kind, source, title, detail, status, ref) VALUES ('report', ${agent.id}, ${headline}, ${clip(body.body, 6000)}, ${status}, ${agent.id})`;
       return NextResponse.json({ ok: true });
     }
     default:
-      return bad('type must be run, snapshot or decision');
+      return bad('type must be run, snapshot, decision, resolve or report');
   }
 }

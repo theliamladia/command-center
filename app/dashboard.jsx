@@ -31,7 +31,7 @@ function safe(url) {
   return typeof url === 'string' && /^https:\/\//i.test(url) ? url : null;
 }
 
-const KIND_ICON = { Outlook: 'O', Teams: 'T', Run: 'R', 'Claude Code': 'C', Claude: 'C', You: 'Y', GitHub: 'G' };
+const KIND_ICON = { Outlook: 'O', Teams: 'T', Run: 'R', 'Claude Code': 'C', Claude: 'C', You: 'Y', GitHub: 'G', Katya: 'K' };
 
 function Chip({ tone = 'plain', children }) {
   return (
@@ -109,6 +109,64 @@ function TaskCard({ task }) {
       <footer className="card-actions">
         <a className="link" href={link} target="_blank" rel="noreferrer">Open run ↗</a>
       </footer>
+    </article>
+  );
+}
+
+const MANAGER_STATUS = {
+  on_track: { tone: 'ok', label: 'On track' },
+  watching: { tone: 'warn', label: 'Watching' },
+  needs_you: { tone: 'decide', label: 'Needs you' },
+};
+
+function teamLabel(t, clock) {
+  if (t.state === 'ok') return t.enabled && t.next_run_at ? 'Next · ' + when(t.next_run_at, clock) : 'Ready';
+  if (t.state === 'failed') return 'Failed';
+  if (t.state === 'stuck') return 'Stuck';
+  if (t.state === 'running') return 'Running';
+  return t.note || 'Paused';
+}
+
+function ManagerCard({ m, clock }) {
+  const st = MANAGER_STATUS[m.status] || MANAGER_STATUS.on_track;
+  const healthy = m.team.filter((t) => t.state === 'ok' || t.state === 'running').length;
+  return (
+    <article className={'manager manager-' + m.id} id={m.id}>
+      <header className="manager-top">
+        <span className="avatar" aria-hidden="true">{m.name.charAt(0)}</span>
+        <span className="manager-who">
+          <span className="manager-name">{m.name}</span>
+          <span className="manager-title">{m.title}</span>
+        </span>
+        <Chip tone={st.tone}>{st.label}{m.open ? ' · ' + m.open : ''}</Chip>
+      </header>
+      {m.report ? (
+        <>
+          <p className="manager-headline">{m.report.headline}</p>
+          {m.report.body ? (
+            <details className="manager-report">
+              <summary>Full report · {when(m.report.at, clock)}</summary>
+              <div className="manager-body">{m.report.body}</div>
+            </details>
+          ) : (
+            <p className="manager-meta">Reported {when(m.report.at, clock)}</p>
+          )}
+        </>
+      ) : (
+        <p className="manager-headline manager-quiet">No report yet. The first one lands after the next run.</p>
+      )}
+      <div className="manager-team">
+        <p className="manager-meta">Team · {healthy} of {m.team.length} running clean</p>
+        <ul className="team-list">
+          {m.team.map((t) => (
+            <li key={t.id} className="team-row">
+              <span className="team-name">{t.name}</span>
+              <Chip tone={TASK_TONE[t.state] || 'plain'}>{teamLabel(t, clock)}</Chip>
+            </li>
+          ))}
+          {!m.team.length ? <li className="team-row team-name">Team appears after the next hourly sync.</li> : null}
+        </ul>
+      </div>
     </article>
   );
 }
@@ -300,10 +358,21 @@ export default function Dashboard() {
         )}
       </Section>
 
+      {state?.managers?.length ? (
+        <Section id="team" title="Your team" sub="Managers who run your scheduled tasks and report to you. You deal with them, not the tasks.">
+          <div className="managers">
+            {state.managers.map((m) => (
+              <ManagerCard key={m.id} m={m} clock={clock} />
+            ))}
+          </div>
+        </Section>
+      ) : null}
+
       <Section
         id="agents"
-        title="Agents"
-        sub="Your scheduled tasks. Each run reports here when it finishes; the full list syncs hourly."
+        title="Other agents"
+        sub="Scheduled tasks no manager owns yet. Each run reports here when it finishes; the full list syncs hourly."
+
         right={state?.tasksSynced ? <Chip>Synced · {when(state.tasksSynced, clock)}</Chip> : null}
       >
         {tasks.length ? (
