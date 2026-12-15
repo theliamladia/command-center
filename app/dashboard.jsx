@@ -273,6 +273,36 @@ function Chat({ m, clock, onChange }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  const [canTalk, setCanTalk] = useState(false);
+  const [listening, setListening] = useState(false);
+  const rec = useRef(null);
+  useEffect(() => {
+    setCanTalk(typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
+    return () => { try { rec.current?.abort(); } catch {} };
+  }, []);
+  function talk() {
+    if (listening) { try { rec.current?.stop(); } catch {} return; }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) return;
+    const r = new SR();
+    r.lang = 'en-US';
+    r.interimResults = true;
+    r.continuous = true;
+    const base = text.trim() ? text.trim() + ' ' : '';
+    r.onresult = (e) => {
+      let said = '';
+      for (let i = 0; i < e.results.length; i++) said += e.results[i][0].transcript;
+      setText((base + said).replace(/\s+/g, ' ').slice(0, 2000));
+    };
+    r.onerror = (e) => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed') setErr('Microphone access is off for this site. Allow it in your browser settings.');
+      setListening(false);
+    };
+    r.onend = () => setListening(false);
+    rec.current = r;
+    setErr(null);
+    try { r.start(); setListening(true); } catch { setListening(false); }
+  }
   const [actions, setActions] = useState([]);
   const [connected, setConnected] = useState(true);
   const [full, setFull] = useState(false);
@@ -333,6 +363,7 @@ function Chat({ m, clock, onChange }) {
     e.preventDefault();
     const t = text.trim();
     if (!t || busy) return;
+    try { rec.current?.stop(); } catch {}
     setBusy(true);
     setErr(null);
     setText('');
@@ -408,7 +439,12 @@ function Chat({ m, clock, onChange }) {
       {err ? <p className="warn">{err}</p> : null}
       {!connected ? <a className="chat-connect" href="/api/ms/connect">Connect Microsoft so {m.name} can send and draft ↗</a> : null}
       <form className="chat-form" onSubmit={submit}>
-        <input className="chat-input" value={text} onChange={(e) => setText(e.target.value)} placeholder={'Message ' + m.name} aria-label={'Message ' + m.name} maxLength={2000} enterKeyHint="send" />
+        <input className="chat-input" value={text} onChange={(e) => setText(e.target.value)} placeholder={listening ? 'Listening…' : 'Message ' + m.name} aria-label={'Message ' + m.name} maxLength={2000} enterKeyHint="send" />
+        {canTalk ? (
+          <button className={'chat-mic' + (listening ? ' chat-mic-on' : '')} type="button" onClick={talk} aria-label={listening ? 'Stop dictation' : 'Dictate a message'} aria-pressed={listening}>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
+          </button>
+        ) : null}
         <button className="chat-send" type="submit" disabled={busy || !text.trim()} aria-label="Send">↑</button>
       </form>
       {queued.length ? (

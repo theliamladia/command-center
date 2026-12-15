@@ -616,3 +616,8 @@ body.chat-full-open .manager { backdrop-filter: none; }
 .chat-full .chat-thread { flex: 1 1 auto; min-height: 0; max-height: none; }
 .chat-full .act-body { max-height: 30vh; }
 .chat-full .chat-queue { max-height: 22vh; overflow-y: auto; }
+
+.chat-mic { flex: none; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line-hi); background: transparent; color: var(--ink-2); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.chat-mic-on { background: #ff453a; border-color: #ff453a; color: #fff; }
+@media (prefers-reduced-motion: no-preference) { .chat-mic-on { animation: micpulse 1.4s ease-in-out infinite; } }
+@keyframes micpulse { 50% { box-shadow: 0 0 0 6px rgba(255, 69, 58, 0.25); } }
