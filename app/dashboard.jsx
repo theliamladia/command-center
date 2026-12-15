@@ -275,7 +275,9 @@ function Chat({ m, clock, onChange }) {
   const [err, setErr] = useState(null);
   const [actions, setActions] = useState([]);
   const [connected, setConnected] = useState(true);
+  const [full, setFull] = useState(false);
   const box = useRef(null);
+  const wrap = useRef(null);
   const apply = (b) => {
     if (b.messages) setMsgs(b.messages);
     if (b.actions) setActions(b.actions);
@@ -300,7 +302,33 @@ function Chat({ m, clock, onChange }) {
   }
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [msgs, busy, actions]);
+  }, [msgs, busy, actions, full]);
+  useEffect(() => {
+    if (!full) return undefined;
+    const body = document.body;
+    const prevOverflow = body.style.overflow;
+    body.style.overflow = 'hidden';
+    body.classList.add('chat-full-open');
+    const onKey = (e) => { if (e.key === 'Escape') setFull(false); };
+    window.addEventListener('keydown', onKey);
+    // Keep the input above the iOS keyboard by tracking the visual viewport.
+    const vv = window.visualViewport;
+    const fit = () => {
+      const el = wrap.current;
+      if (!el || !vv) return;
+      el.style.height = vv.height + 'px';
+      el.style.top = vv.offsetTop + 'px';
+      if (box.current) box.current.scrollTop = box.current.scrollHeight;
+    };
+    if (vv) { vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); }
+    return () => {
+      body.style.overflow = prevOverflow;
+      body.classList.remove('chat-full-open');
+      window.removeEventListener('keydown', onKey);
+      if (vv) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); }
+      if (wrap.current) { wrap.current.style.height = ''; wrap.current.style.top = ''; }
+    };
+  }, [full]);
   async function submit(e) {
     e.preventDefault();
     const t = text.trim();
@@ -329,7 +357,20 @@ function Chat({ m, clock, onChange }) {
   const queued = (m.instructions || []).filter((i) => i.status === 'open' || i.status === 'in_progress' || (['done', 'failed', 'declined'].includes(i.status) && recent(i)));
   const list = msgs || [];
   return (
-    <div className="chat">
+    <div className={'chat' + (full ? ' chat-full' : '')} ref={wrap} role={full ? 'dialog' : undefined} aria-modal={full ? 'true' : undefined} aria-label={full ? 'Chat with ' + m.name : undefined}>
+      {full ? (
+        <div className="chat-full-head">
+          {m.avatar ? <img className="chat-full-av" src={m.avatar} alt="" aria-hidden="true" /> : <span className="chat-full-av" aria-hidden="true">{m.name.charAt(0)}</span>}
+          <span className="chat-full-name">{m.name}</span>
+          <button type="button" className="chat-expand" onClick={() => setFull(false)} aria-label="Close full screen" title="Close full screen">
+            <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" fill="none" /></svg>
+          </button>
+        </div>
+      ) : (
+        <button type="button" className="chat-expand chat-expand-float" onClick={() => setFull(true)} aria-label="Open chat full screen" title="Open chat full screen">
+          <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M9.5 2.5h4v4M13.5 2.5L9 7M6.5 13.5h-4v-4M2.5 13.5L7 9" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" fill="none" /></svg>
+        </button>
+      )}
       <div className="chat-thread" ref={box}>
         {msgs === null ? <p className="chat-empty">Loading…</p> : null}
         {msgs && !list.length ? <p className="chat-empty">Message {m.name}. She answers in seconds.</p> : null}

@@ -584,3 +584,35 @@ input, textarea, select { font-size: 16px; }
 .act-btns { display: flex; justify-content: flex-end; gap: 8px; }
 .act-send { background: #0a84ff; color: #fff; border: 0; }
 .chat-connect { font-size: 13px; color: #6cb4ff; text-decoration: none; }
+
+/* Manager chat, full screen */
+.chat { position: relative; }
+.chat:not(.chat-full) .chat-thread { padding-top: 34px; }
+.chat-expand {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; min-height: 28px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--line-hi); background: rgba(11, 11, 13, 0.7); color: var(--mute);
+  cursor: pointer; transition: color 0.15s ease, border-color 0.15s ease;
+}
+.chat-expand:hover, .chat-expand:focus-visible { color: var(--ink); border-color: rgba(255, 255, 255, 0.3); outline: none; }
+.chat-expand-float { position: absolute; top: 7px; right: 7px; z-index: 2; }
+body.chat-full-open .manager { backdrop-filter: none; }
+.chat-full {
+  position: fixed; inset: 0; z-index: 1000;
+  height: 100vh; height: 100dvh;
+  background: var(--bg);
+  padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  overflow: hidden; overscroll-behavior: contain;
+}
+.chat-full > * { flex: none; width: 100%; max-width: 760px; margin-left: auto; margin-right: auto; min-width: 0; }
+.chat-full-head {
+  display: flex; align-items: center; gap: 10px; padding: 2px 0 8px; border-bottom: 1px solid var(--line);
+}
+.chat-full-av {
+  flex: none; width: 30px; height: 30px; border-radius: 50%; object-fit: cover;
+  display: inline-flex; align-items: center; justify-content: center; background: var(--card-hi); color: var(--ink); font-size: 14px;
+}
+.chat-full-name { flex: 1; min-width: 0; font-family: var(--serif); font-size: 19px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-full .chat-thread { flex: 1 1 auto; min-height: 0; max-height: none; }
+.chat-full .act-body { max-height: 30vh; }
+.chat-full .chat-queue { max-height: 22vh; overflow-y: auto; }
