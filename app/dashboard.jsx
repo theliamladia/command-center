@@ -133,7 +133,11 @@ function ManagerCard({ m, clock }) {
   return (
     <article className={'manager manager-' + m.id} id={m.id}>
       <header className="manager-top">
-        <span className="avatar" aria-hidden="true">{m.name.charAt(0)}</span>
+        {m.avatar ? (
+          <img className="avatar avatar-img" src={m.avatar} alt="" aria-hidden="true" />
+        ) : (
+          <span className="avatar" aria-hidden="true">{m.name.charAt(0)}</span>
+        )}
         <span className="manager-who">
           <span className="manager-name">{m.name}</span>
           <span className="manager-title">{m.title}</span>
@@ -155,8 +159,8 @@ function ManagerCard({ m, clock }) {
       ) : (
         <p className="manager-headline manager-quiet">No report yet. The first one lands after the next run.</p>
       )}
-      <div className="manager-team">
-        <p className="manager-meta">Team · {healthy} of {m.team.length} running clean</p>
+      <details className="manager-team">
+        <summary className="manager-meta">Team · {healthy} of {m.team.length} running clean</summary>
         <ul className="team-list">
           {m.team.map((t) => (
             <li key={t.id} className="team-row">
@@ -166,7 +170,7 @@ function ManagerCard({ m, clock }) {
           ))}
           {!m.team.length ? <li className="team-row team-name">Team appears after the next hourly sync.</li> : null}
         </ul>
-      </div>
+      </details>
     </article>
   );
 }

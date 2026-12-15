@@ -434,3 +434,10 @@ a { color: inherit; }
 .team-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .team-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; min-width: 0; }
 .team-name { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink-2); }
+
+.avatar-img { object-fit: cover; padding: 0; background: #d9cdf5; width: 52px; height: 52px; }
+.manager-team summary { cursor: pointer; list-style: none; }
+.manager-team summary::-webkit-details-marker { display: none; }
+.manager-team summary::after { content: '  +'; }
+.manager-team[open] summary::after { content: '  \2212'; }
+.manager-team[open] .team-list { margin-top: 10px; }
