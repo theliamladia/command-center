@@ -135,6 +135,27 @@ export async function POST(request) {
       await sql`INSERT INTO events (kind, source, title, detail, status, ref) VALUES ('instruction', ${agent.id}, ${agent.name + ' ' + status.replace('_', ' ')}, ${result}, ${status}, ${String(id)})`;
       return NextResponse.json({ ok: true });
     }
+    case 'ask': {
+      // A question for a scheduled run. Returns its number for the QUESTION #<id> note.
+      const task = clip(body.task, 200);
+      const question = clip(String(body.question || '').trim(), 1500);
+      const askedBy = clip(body.from || 'Liam', 60);
+      if (!task || !question) return bad('ask needs task and question');
+      const rows = await sql`INSERT INTO messages (asked_by, task, question) VALUES (${askedBy}, ${task}, ${question}) RETURNING id`;
+      const id = Number(rows[0].id);
+      await sql`INSERT INTO events (kind, source, title, detail, status, ref) VALUES ('message', ${askedBy}, ${'Asked ' + task}, ${question}, 'asked', ${String(id)})`;
+      return NextResponse.json({ ok: true, id });
+    }
+    case 'answer': {
+      const id = Number(body.id);
+      const status = body.status === 'unable' ? 'unable' : 'answered';
+      const answer = clip(String(body.answer || '').trim(), 2000);
+      if (!Number.isInteger(id) || !answer) return bad('answer needs id and answer');
+      const rows = await sql`UPDATE messages SET answer = ${answer}, status = ${status}, answered_at = now() WHERE id = ${id} AND status = 'asked' RETURNING task`;
+      if (!rows.length) return bad('no open question with that id', 404);
+      await sql`INSERT INTO events (kind, source, title, detail, status, ref) VALUES ('message', ${rows[0].task}, ${rows[0].task + ' answered'}, ${answer}, ${status}, ${String(id)})`;
+      return NextResponse.json({ ok: true });
+    }
     case 'report': {
       const agent = managerById(String(body.agent || ''));
       if (!agent) return bad('report needs a known agent');
@@ -155,6 +176,7 @@ export async function POST(request) {
           emails: list(r.emails, 20).map((x) => ({ email: str(x?.email, 20), status: str(x?.status, 30), date: str(x?.date, 20), open: num(x?.open), click: num(x?.click), responses: num(x?.responses), kind: str(x?.kind, 20) })),
           waitlist: r.waitlist && typeof r.waitlist === 'object' ? { total: num(r.waitlist.total), new: num(r.waitlist.new), latest: str(r.waitlist.latest, 200) } : null,
           watching: list(r.watching, 8).map((x) => str(x)),
+          stats: list(r.stats, 8).map((x) => ({ label: str(x?.label, 40), value: str(x?.value, 30), note: str(x?.note, 120) })),
         };
         text = JSON.stringify(clean);
         if (text.length > 12000) return bad('report body too large');
@@ -165,6 +187,6 @@ export async function POST(request) {
       return NextResponse.json({ ok: true });
     }
     default:
-      return bad('type must be run, snapshot, decision, resolve or report');
+      return bad('type must be run, snapshot, decision, resolve, report, instruction, ask or answer');
   }
 }

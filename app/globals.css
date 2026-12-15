@@ -392,7 +392,7 @@ a { color: inherit; }
 }
 
 /* Managers */
-.managers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 16px; }
+.managers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 16px; align-items: start; }
 .manager {
   display: flex;
   flex-direction: column;
@@ -485,3 +485,16 @@ a { color: inherit; }
 .src-img { object-fit: cover; padding: 0; border-radius: 50%; background: #d9cdf5; }
 
 .note-quiet { color: var(--mute); }
+
+/* Conversations */
+.conv-list { display: flex; flex-direction: column; gap: 12px; }
+.conv { padding: 16px 18px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; gap: 8px; }
+.conv-task { color: var(--ink); font-weight: 600; }
+.conv-q { margin: 0; font-size: 15px; color: var(--ink); overflow-wrap: anywhere; }
+.conv-a { -webkit-line-clamp: unset; display: block; white-space: pre-line; }
+
+.rep-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.rep-stat { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.rep-stat-l { font-size: 12px; color: var(--mute); }
+.manager-veruca { background: linear-gradient(160deg, rgba(127, 212, 163, 0.08), rgba(24, 24, 28, 0.85) 45%); }
+.src-Veruca { background: linear-gradient(135deg, #f5e3a1, #9fe0bf); }

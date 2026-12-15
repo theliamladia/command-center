@@ -31,7 +31,7 @@ function safe(url) {
   return typeof url === 'string' && /^https:\/\//i.test(url) ? url : null;
 }
 
-const KIND_ICON = { Outlook: 'O', Teams: 'T', Run: 'R', 'Claude Code': 'C', Claude: 'C', You: 'Y', GitHub: 'G', Katya: 'K' };
+const KIND_ICON = { Outlook: 'O', Teams: 'T', Run: 'R', 'Claude Code': 'C', Claude: 'C', You: 'Y', GitHub: 'G', Katya: 'K', Veruca: 'V' };
 
 function Chip({ tone = 'plain', children }) {
   return (
@@ -201,6 +201,19 @@ function ReportBody({ body }) {
               </li>
             ))}
           </ul>
+        </section>
+      ) : null}
+      {r.stats?.length ? (
+        <section className="rep-sec">
+          <div className="rep-stats">
+            {r.stats.map((st, i) => (
+              <div key={i} className="rep-stat">
+                <span className="rep-big">{st.value}</span>
+                <span className="rep-stat-l">{st.label}</span>
+                {st.note ? <span className="rep-t-text">{st.note}</span> : null}
+              </div>
+            ))}
+          </div>
         </section>
       ) : null}
       {r.emails?.length ? (
@@ -610,6 +623,29 @@ export default function Dashboard() {
             </li>
           )}
         />
+      </Section>
+
+      <Section id="conversations" title="Conversations" sub="Questions you or Katya asked your scheduled runs, and their answers.">
+        {state?.messages?.length ? (
+          <div className="conv-list">
+            {state.messages.map((c) => (
+              <article key={c.id} className="conv">
+                <header className="card-top">
+                  <span className="src-name">
+                    #{c.id} · {c.asked_by} asked <b className="conv-task">{c.task}</b>
+                  </span>
+                  <Chip tone={c.status === 'answered' ? 'ok' : c.status === 'unable' ? 'warn' : 'run'}>
+                    {c.status === 'asked' ? 'Waiting · ' + when(c.asked_at, clock) : c.status === 'unable' ? 'Could not answer' : 'Answered · ' + when(c.answered_at, clock)}
+                  </Chip>
+                </header>
+                <p className="conv-q">{c.question}</p>
+                {c.answer ? <blockquote className="quote conv-a">{c.answer}</blockquote> : null}
+              </article>
+            ))}
+          </div>
+        ) : (
+          <Empty>No questions yet. In any chat, ask Claude to check with one of your scheduled runs.</Empty>
+        )}
       </Section>
 
       <div className="split">
