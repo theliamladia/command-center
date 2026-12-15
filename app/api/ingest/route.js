@@ -112,6 +112,20 @@ export async function POST(request) {
       await sql`UPDATE decisions SET done_at = now() WHERE source = ${agent.id} AND ref = ${ref} AND done_at IS NULL`;
       return NextResponse.json({ ok: true });
     }
+    case 'instruction': {
+      const agent = managerById(String(body.agent || ''));
+      const id = Number(body.id);
+      const status = ['done', 'failed', 'declined', 'in_progress'].includes(body.status) ? body.status : null;
+      if (!agent || !Number.isInteger(id) || !status) return bad('instruction needs agent, id and status (done, failed, declined, in_progress)');
+      const result = clip(body.result, 600);
+      if (status === 'in_progress') {
+        await sql`UPDATE instructions SET status = 'in_progress', result = ${result} WHERE id = ${id} AND agent = ${agent.id} AND status IN ('open', 'in_progress')`;
+      } else {
+        await sql`UPDATE instructions SET status = ${status}, result = ${result}, done_at = now() WHERE id = ${id} AND agent = ${agent.id} AND status IN ('open', 'in_progress')`;
+      }
+      await sql`INSERT INTO events (kind, source, title, detail, status, ref) VALUES ('instruction', ${agent.id}, ${agent.name + ' ' + status.replace('_', ' ')}, ${result}, ${status}, ${String(id)})`;
+      return NextResponse.json({ ok: true });
+    }
     case 'report': {
       const agent = managerById(String(body.agent || ''));
       if (!agent) return bad('report needs a known agent');

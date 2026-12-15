@@ -51,7 +51,11 @@ function DecisionCard({ item, onAct, busy }) {
   return (
     <article className="card decide-card">
       <header className="card-top">
-        <span className={'src src-' + item.kind.replace(/\s/g, '')} aria-hidden="true">{KIND_ICON[item.kind] || '•'}</span>
+        {item.avatar ? (
+          <img className="src src-img" src={item.avatar} alt="" aria-hidden="true" />
+        ) : (
+          <span className={'src src-' + item.kind.replace(/\s/g, '')} aria-hidden="true">{KIND_ICON[item.kind] || '•'}</span>
+        )}
         <span className="src-name">{item.kind}</span>
         <Chip tone="decide">Decide{item.at ? ' · ' + when(item.at) : ''}</Chip>
       </header>
@@ -244,7 +248,70 @@ function ReportBody({ body }) {
   );
 }
 
-function ManagerCard({ m, clock }) {
+const INSTR_LABEL = { open: 'Queued', in_progress: 'Working', done: 'Done', failed: 'Failed', declined: 'Declined', cancelled: 'Cancelled' };
+const INSTR_TONE = { open: 'plain', in_progress: 'run', done: 'ok', failed: 'bad', declined: 'warn', cancelled: 'plain' };
+
+function Instructions({ m, clock, onChange }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  async function send(payload) {
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch('/api/instruct', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: m.id, ...payload }) });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error || 'That was not saved');
+      await onChange();
+      return true;
+    } catch (e) {
+      setErr(String(e.message || e));
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function submit(e) {
+    e.preventDefault();
+    const t = text.trim();
+    if (t && (await send({ text: t }))) setText('');
+  }
+  const items = m.instructions || [];
+  return (
+    <div className="instr">
+      <form className="add instr-form" onSubmit={submit}>
+        <input className="field" value={text} onChange={(e) => setText(e.target.value)} placeholder={'Tell ' + m.name + '…'} aria-label={'Tell ' + m.name} maxLength={1000} />
+        <button className="btn btn-primary" type="submit" disabled={busy || !text.trim()}>Send</button>
+      </form>
+      {err ? <p className="warn">{err}</p> : null}
+      {items.length ? (
+        <ul className="instr-list">
+          {items.map((i) => (
+            <li key={i.id} className="instr-row">
+              <span className="instr-main">
+                <span className="instr-text">{i.text}</span>
+                {i.result ? <span className="instr-result">{i.result}</span> : null}
+              </span>
+              <span className="instr-side">
+                <Chip tone={INSTR_TONE[i.status] || 'plain'}>{INSTR_LABEL[i.status] || i.status}</Chip>
+                {i.status === 'open' ? (
+                  <button className="btn btn-ghost" disabled={busy} onClick={() => send({ action: 'cancel', id: i.id })}>Cancel</button>
+                ) : (
+                  <span className="row-when">{when(i.doneAt || i.at, clock)}</span>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {items.some((i) => i.status === 'open') && m.run?.next ? (
+        <p className="manager-meta">{m.name} picks this up on her next run · {when(m.run.next, clock)}</p>
+      ) : null}
+    </div>
+  );
+}
+
+function ManagerCard({ m, clock, onChange }) {
   const st = MANAGER_STATUS[m.status] || MANAGER_STATUS.on_track;
   const healthy = m.team.filter((t) => t.state === 'ok' || t.state === 'running').length;
   return (
@@ -294,6 +361,7 @@ function ManagerCard({ m, clock }) {
       ) : (
         <p className="manager-headline manager-quiet">No report yet. The first one lands after the next run.</p>
       )}
+      <Instructions m={m} clock={clock} onChange={onChange} />
       <details className="manager-team">
         <summary className="manager-meta">Team · {healthy} of {m.team.length} running clean</summary>
         <ul className="team-list">
@@ -501,7 +569,7 @@ export default function Dashboard() {
         <Section id="team" title="Your team" sub="Managers who run your scheduled tasks and report to you. You deal with them, not the tasks.">
           <div className="managers">
             {state.managers.map((m) => (
-              <ManagerCard key={m.id} m={m} clock={clock} />
+              <ManagerCard key={m.id} m={m} clock={clock} onChange={load} />
             ))}
           </div>
         </Section>

@@ -472,3 +472,14 @@ a { color: inherit; }
 .rep-wait-line { margin: 0; display: flex; align-items: center; gap: 12px; }
 .rep-big { font-family: var(--serif); font-size: 34px; line-height: 1; }
 .rep-wait-text { display: flex; flex-direction: column; font-size: 14px; color: var(--ink-2); }
+
+/* Manager instructions */
+.instr { display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
+.instr-form { margin-bottom: 0; }
+.instr-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.instr-row { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: rgba(255,255,255,0.02); }
+.instr-main { display: flex; flex-direction: column; min-width: 0; gap: 3px; }
+.instr-text { font-size: 14px; color: var(--ink); overflow-wrap: anywhere; }
+.instr-result { font-size: 13px; color: var(--mute); overflow-wrap: anywhere; }
+.instr-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.src-img { object-fit: cover; padding: 0; border-radius: 50%; background: #d9cdf5; }
