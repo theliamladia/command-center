@@ -266,21 +266,41 @@ function ReportBody({ body }) {
 const INSTR_LABEL = { open: 'Queued', in_progress: 'Working', done: 'Done', failed: 'Failed', declined: 'Declined', cancelled: 'Cancelled' };
 const INSTR_TONE = { open: 'plain', in_progress: 'run', done: 'ok', failed: 'bad', declined: 'warn', cancelled: 'plain' };
 
+const ACT_LABEL = { teams: 'Teams message', email_new: 'Email', email_reply: 'Email reply', mc_schedule: 'Schedule in Mailchimp', mc_unschedule: 'Unschedule in Mailchimp' };
+
 function Chat({ m, clock, onChange }) {
   const [msgs, setMsgs] = useState(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
+  const [actions, setActions] = useState([]);
+  const [connected, setConnected] = useState(true);
   const box = useRef(null);
-  useEffect(() => {
-    fetch('/api/chat?agent=' + m.id, { cache: 'no-store' })
-      .then((r) => r.json())
-      .then((b) => setMsgs(b.messages || []))
-      .catch(() => setMsgs([]));
-  }, [m.id]);
+  const apply = (b) => {
+    if (b.messages) setMsgs(b.messages);
+    if (b.actions) setActions(b.actions);
+    if (typeof b.connected === 'boolean') setConnected(b.connected);
+  };
+  const refresh = useCallback(
+    () => fetch('/api/chat?agent=' + m.id, { cache: 'no-store' }).then((r) => r.json()).then(apply).catch(() => setMsgs((c) => c || [])),
+    [m.id]
+  );
+  useEffect(() => { refresh(); }, [refresh]);
+  async function act(id, action) {
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch('/api/act', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, action }) });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) setErr(body.error || 'That did not go through');
+    } finally {
+      await refresh();
+      setBusy(false);
+    }
+  }
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [msgs, busy]);
+  }, [msgs, busy, actions]);
   async function submit(e) {
     e.preventDefault();
     const t = text.trim();
@@ -292,7 +312,7 @@ function Chat({ m, clock, onChange }) {
     try {
       const res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: m.id, text: t }) });
       const body = await res.json().catch(() => ({}));
-      if (body.messages) setMsgs(body.messages);
+      apply(body);
       if (!res.ok) throw new Error(body.error || 'Not sent');
       onChange();
     } catch (e2) {
@@ -314,6 +334,7 @@ function Chat({ m, clock, onChange }) {
         {msgs === null ? <p className="chat-empty">Loading…</p> : null}
         {msgs && !list.length ? <p className="chat-empty">Message {m.name}. She answers in seconds.</p> : null}
         {list.map((x, i) => {
+          if (x.role === 'event') return <p key={x.id + '-' + i} className="chat-note">{x.text}</p>;
           if (x.role === 'note') return <p key={x.id + '-' + i} className="chat-note">In Claude chat · {x.text}</p>;
           const mine = x.role === 'user';
           const nextSame = list[i + 1] && list[i + 1].role === x.role;
@@ -331,7 +352,20 @@ function Chat({ m, clock, onChange }) {
           </div>
         ) : null}
       </div>
+      {actions.map((a) => (
+        <div key={a.id} className="act">
+          <p className="act-head">{ACT_LABEL[a.kind] || a.kind}{a.payload.to_name || a.payload.to || a.payload.title ? ' · ' + (a.payload.to_name || a.payload.to || a.payload.title) : ''}</p>
+          {a.payload.subject ? <p className="act-sub">{a.payload.subject}</p> : null}
+          {a.payload.send_time ? <p className="act-sub">{new Date(a.payload.send_time).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} ET</p> : null}
+          {a.payload.text || a.payload.body ? <p className="act-body">{a.payload.text || a.payload.body}</p> : null}
+          <div className="act-btns">
+            <button className="btn btn-ghost" disabled={busy} onClick={() => act(a.id, 'cancel')}>Cancel</button>
+            <button className="btn act-send" disabled={busy} onClick={() => act(a.id, 'confirm')}>{a.kind.startsWith('mc_') ? 'Confirm' : 'Send'}</button>
+          </div>
+        </div>
+      ))}
       {err ? <p className="warn">{err}</p> : null}
+      {!connected ? <a className="chat-connect" href="/api/ms/connect">Connect Microsoft so {m.name} can send and draft ↗</a> : null}
       <form className="chat-form" onSubmit={submit}>
         <input className="chat-input" value={text} onChange={(e) => setText(e.target.value)} placeholder={'Message ' + m.name} aria-label={'Message ' + m.name} maxLength={2000} enterKeyHint="send" />
         <button className="chat-send" type="submit" disabled={busy || !text.trim()} aria-label="Send">↑</button>

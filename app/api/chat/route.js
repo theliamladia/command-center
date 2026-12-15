@@ -2,6 +2,13 @@ import { NextResponse } from 'next/server';
 import { isSignedIn, isPushAllowed } from '@/lib/auth';
 import { managerById } from '@/lib/managers';
 import { history, reply, addNote } from '@/lib/chat';
+import { pending } from '@/lib/actions';
+import { connected } from '@/lib/msuser';
+
+async function view(id) {
+  const [messages, actions, ms] = await Promise.all([history(id), pending(id), connected().catch(() => false)]);
+  return { messages, actions, connected: ms };
+}
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -10,7 +17,7 @@ export async function GET(request) {
   if (!isPushAllowed(request) && !(await isSignedIn())) return NextResponse.json({ error: 'signed out' }, { status: 401 });
   const agent = managerById(new URL(request.url).searchParams.get('agent') || '');
   if (!agent) return NextResponse.json({ error: 'unknown agent' }, { status: 400 });
-  return NextResponse.json({ messages: await history(agent.id) });
+  return NextResponse.json(await view(agent.id));
 }
 
 export async function POST(request) {
@@ -30,8 +37,9 @@ export async function POST(request) {
   if (!agent) return NextResponse.json({ error: 'unknown agent' }, { status: 400 });
   if (!text) return NextResponse.json({ error: 'message is empty' }, { status: 400 });
   try {
-    return NextResponse.json({ messages: await reply(agent.id, text) });
+    await reply(agent.id, text);
+    return NextResponse.json(await view(agent.id));
   } catch (e) {
-    return NextResponse.json({ error: String(e.message || e), messages: await history(agent.id).catch(() => []) }, { status: 502 });
+    return NextResponse.json({ error: String(e.message || e), ...(await view(agent.id).catch(() => ({ messages: [] }))) }, { status: 502 });
   }
 }
