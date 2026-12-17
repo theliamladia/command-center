@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const ZONE = 'America/New_York';
-const POLL_MS = 20_000;
+const POLL_MS = 10_000;
 
 const timeFmt = new Intl.DateTimeFormat('en-US', { timeZone: ZONE, hour: 'numeric', minute: '2-digit' });
 const dayFmt = new Intl.DateTimeFormat('en-US', { timeZone: ZONE, weekday: 'short', month: 'short', day: 'numeric' });
@@ -465,6 +465,61 @@ function Chat({ m, clock, onChange }) {
   );
 }
 
+const TASK_PAGE = 'https://claude.ai/artifact/QpXCp5fmrG9NFZJBXpFttw';
+
+function TaskList({ clock }) {
+  const [data, setData] = useState(null);
+  const [title, setTitle] = useState('');
+  const load = useCallback(
+    () => fetch('/api/tasks', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => d && setData(d)).catch(() => {}),
+    [],
+  );
+  useEffect(() => {
+    load();
+    const t = setInterval(() => { if (!document.hidden) load(); }, 5000);
+    return () => clearInterval(t);
+  }, [load]);
+  async function send(payload) {
+    await fetch('/api/tasks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) }).catch(() => {});
+    load();
+  }
+  function add(e) {
+    e.preventDefault();
+    const t = title.trim();
+    if (!t) return;
+    setTitle('');
+    send({ action: 'add', title: t });
+  }
+  const open = (data?.tasks || []).filter((t) => t.status === 'open' || t.status === 'active');
+  return (
+    <details className="manager-team tasklist" open>
+      <summary className="manager-meta">Task list · {data ? open.length + ' open' : 'loading'}</summary>
+      <form className="task-add" onSubmit={add}>
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Add a task" aria-label="Add a task" />
+        <button type="submit" className="btn">Add</button>
+      </form>
+      <ul className="team-list">
+        {open.map((t) => (
+          <li key={t.id} className="task-row">
+            <button type="button" className="task-check" aria-label={'Finish ' + t.title} disabled={t.status === 'active'} onClick={() => send({ id: t.id, action: 'done' })} />
+            <span className="task-what">
+              <span className="task-title">{t.title}</span>
+              <span className="task-sub">
+                {[t.area, t.from, t.status === 'active' ? 'timing now' : when(t.receivedAt, clock), t.pendingSync ? 'not on the page yet' : null].filter(Boolean).join(' · ')}
+              </span>
+            </span>
+          </li>
+        ))}
+        {data && !open.length ? <li className="team-row team-name">Nothing open.</li> : null}
+      </ul>
+      <p className="manager-meta">
+        <a href={TASK_PAGE} target="_blank" rel="noopener noreferrer">Open the full list with timers ↗</a>
+        {data?.syncedAt ? ' · synced ' + when(data.syncedAt, clock) : ' · not synced yet'}
+      </p>
+    </details>
+  );
+}
+
 function ManagerCard({ m, clock, onChange }) {
   const st = MANAGER_STATUS[m.status] || MANAGER_STATUS.on_track;
   const healthy = m.team.filter((t) => ['ok', 'running', 'checking'].includes(t.state)).length;
@@ -516,6 +571,7 @@ function ManagerCard({ m, clock, onChange }) {
         <p className="manager-headline manager-quiet">No report yet. The first one lands after the next run.</p>
       )}
       <Chat m={m} clock={clock} onChange={onChange} />
+      {m.id === 'veruca' ? <TaskList clock={clock} /> : null}
       <details className="manager-team">
         <summary className="manager-meta">Team · {healthy} of {m.team.length} running clean</summary>
         <ul className="team-list">

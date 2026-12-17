@@ -654,3 +654,15 @@ body.chat-full-open .manager { backdrop-filter: none; }
 @media (min-width: 701px) and (max-width: 1000px) and (max-height: 700px) {
   .chat-thread { max-height: 52dvh; }
 }
+
+/* Veruca's task list */
+.task-add { display: flex; gap: 8px; }
+.task-add input { flex: 1 1 auto; min-width: 0; background: rgba(255,255,255,0.05); border: 1px solid var(--line); border-radius: 10px; color: inherit; font: inherit; font-size: 16px; padding: 8px 10px; }
+.task-row { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.task-check { flex: none; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; border: 2px solid rgba(127, 212, 163, 0.8); background: transparent; cursor: pointer; padding: 0; }
+.task-check:hover { background: rgba(127, 212, 163, 0.35); }
+.task-check:disabled { opacity: 0.4; cursor: default; }
+.task-what { display: flex; flex-direction: column; min-width: 0; }
+.task-title { font-size: 14px; overflow-wrap: anywhere; }
+.task-sub { font-size: 12px; opacity: 0.6; overflow-wrap: anywhere; }
+.tasklist a { color: inherit; text-decoration: underline; }
