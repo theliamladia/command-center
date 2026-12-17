@@ -266,7 +266,7 @@ function ReportBody({ body }) {
 const INSTR_LABEL = { open: 'Queued', in_progress: 'Working', done: 'Done', failed: 'Failed', declined: 'Declined', cancelled: 'Cancelled' };
 const INSTR_TONE = { open: 'plain', in_progress: 'run', done: 'ok', failed: 'bad', declined: 'warn', cancelled: 'plain' };
 
-const ACT_LABEL = { teams: 'Teams message', email_new: 'Email', email_reply: 'Email reply', mc_schedule: 'Schedule in Mailchimp', mc_unschedule: 'Unschedule in Mailchimp' };
+const ACT_LABEL = { teams: 'Teams message', email_new: 'Email', email_reply: 'Email reply', mc_schedule: 'Schedule in Mailchimp', mc_unschedule: 'Unschedule in Mailchimp', fb_comment: 'Facebook comment' };
 
 function Chat({ m, clock, onChange }) {
   const [msgs, setMsgs] = useState(null);
@@ -432,7 +432,7 @@ function Chat({ m, clock, onChange }) {
           {a.payload.text || a.payload.body ? <p className="act-body">{a.payload.text || a.payload.body}</p> : null}
           <div className="act-btns">
             <button className="btn btn-ghost" disabled={busy} onClick={() => act(a.id, 'cancel')}>Cancel</button>
-            <button className="btn act-send" disabled={busy} onClick={() => act(a.id, 'confirm')}>{a.kind.startsWith('mc_') ? 'Confirm' : 'Send'}</button>
+            <button className="btn act-send" disabled={busy} onClick={() => act(a.id, 'confirm')}>{a.kind.startsWith('mc_') ? 'Confirm' : a.kind === 'fb_comment' ? 'Post' : 'Send'}</button>
           </div>
         </div>
       ))}
