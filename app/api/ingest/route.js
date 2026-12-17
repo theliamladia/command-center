@@ -136,6 +136,11 @@ export async function POST(request) {
         await sql`UPDATE instructions SET status = ${status}, result = ${result}, done_at = now() WHERE id = ${id} AND agent = ${agent.id} AND status IN ('open', 'in_progress')`;
       }
       await sql`INSERT INTO events (kind, source, title, detail, status, ref) VALUES ('instruction', ${agent.id}, ${agent.name + ' ' + status.replace('_', ' ')}, ${result}, ${status}, ${String(id)})`;
+      // Post the outcome into the manager's dashboard chat, so Liam sees it where he asked.
+      if (status !== 'in_progress') {
+        const label = status === 'done' ? 'Done' : status === 'failed' ? 'Failed' : 'Declined';
+        await sql`INSERT INTO chat (agent, role, text) VALUES (${agent.id}, 'event', ${clip(label + ' (queued item ' + id + '): ' + (result || 'no details given.'), 700)})`;
+      }
       return NextResponse.json({ ok: true });
     }
     case 'ask': {
