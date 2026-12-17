@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { MANAGER_FIRST } from '@/lib/managers';
 import { db, clip, safeLink } from '@/lib/db';
 import { isPushAllowed } from '@/lib/auth';
 import { managerById } from '@/lib/managers';
@@ -58,7 +59,9 @@ export async function POST(request) {
       const summary = clip(body.summary, 600);
       const link = safeLink(body.link);
       await sql`INSERT INTO events (kind, source, title, detail, status, link, ref) VALUES ('run', 'scheduled', ${task}, ${summary}, ${status}, ${link}, ${task})`;
-      if (status === 'failed' || status === 'needs_you') {
+      if (MANAGER_FIRST.includes(task)) {
+        // Its manager reads the run in her brief and decides what reaches Liam.
+      } else if (status === 'failed' || status === 'needs_you') {
         const title = status === 'failed' ? task + ' failed' : task + ' needs you';
         const open = await sql`SELECT id FROM decisions WHERE source = 'run' AND ref = ${task} AND done_at IS NULL LIMIT 1`;
         if (open.length) {
