@@ -330,6 +330,20 @@ function Chat({ m, clock, onChange }) {
       setBusy(false);
     }
   }
+  async function actAll(action) {
+    if (action === 'confirm' && !window.confirm('Confirm all ' + actions.length + ' items? This sends, schedules or posts each one.')) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      for (const a of actions) {
+        const res = await fetch('/api/act', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: a.id, action }) });
+        if (!res.ok) { const body = await res.json().catch(() => ({})); setErr(body.error || 'One did not go through'); break; }
+      }
+    } finally {
+      await refresh();
+      setBusy(false);
+    }
+  }
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
   }, [msgs, busy, actions, full]);
@@ -424,18 +438,33 @@ function Chat({ m, clock, onChange }) {
           </div>
         ) : null}
       </div>
-      {actions.map((a) => (
-        <div key={a.id} className="act">
-          <p className="act-head">{ACT_LABEL[a.kind] || a.kind}{a.payload.to_name || a.payload.to || a.payload.title ? ' · ' + (a.payload.to_name || a.payload.to || a.payload.title) : ''}</p>
-          {a.payload.subject ? <p className="act-sub">{a.payload.subject}</p> : null}
-          {a.payload.send_time ? <p className="act-sub">{new Date(a.payload.send_time).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} ET</p> : null}
-          {a.payload.text || a.payload.body ? <p className="act-body">{a.payload.text || a.payload.body}</p> : null}
-          <div className="act-btns">
-            <button className="btn btn-ghost" disabled={busy} onClick={() => act(a.id, 'cancel')}>Cancel</button>
-            <button className="btn act-send" disabled={busy} onClick={() => act(a.id, 'confirm')}>{a.kind.startsWith('mc_') ? 'Confirm' : a.kind === 'fb_comment' ? 'Post' : 'Send'}</button>
-          </div>
-        </div>
-      ))}
+      {actions.length ? (
+        <details className="acts" open={actions.length <= 2}>
+          <summary className="acts-head">
+            <span>{actions.length === 1 ? '1 item waiting for you' : actions.length + ' items waiting for you'}</span>
+            {actions.length > 1 ? (
+              <span className="acts-all">
+                <button type="button" className="btn btn-ghost" disabled={busy} onClick={(e) => { e.preventDefault(); actAll('cancel'); }}>Cancel all</button>
+                <button type="button" className="btn act-send" disabled={busy} onClick={(e) => { e.preventDefault(); actAll('confirm'); }}>Confirm all</button>
+              </span>
+            ) : null}
+          </summary>
+          {actions.map((a) => (
+            <div key={a.id} className="act act-row">
+              <div className="act-what">
+                <p className="act-head">{ACT_LABEL[a.kind] || a.kind}{a.payload.to_name || a.payload.to || a.payload.title ? ' · ' + (a.payload.to_name || a.payload.to || a.payload.title) : ''}</p>
+                {a.payload.subject ? <p className="act-sub">{a.payload.subject}</p> : null}
+                {a.payload.send_time ? <p className="act-sub">{new Date(a.payload.send_time).toLocaleString('en-US', { timeZone: 'America/New_York', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })} ET</p> : null}
+                {a.payload.text || a.payload.body ? <p className="act-body">{a.payload.text || a.payload.body}</p> : null}
+              </div>
+              <div className="act-btns">
+                <button className="btn btn-ghost" disabled={busy} onClick={() => act(a.id, 'cancel')}>Cancel</button>
+                <button className="btn act-send" disabled={busy} onClick={() => act(a.id, 'confirm')}>{a.kind.startsWith('mc_') ? 'Confirm' : a.kind === 'fb_comment' ? 'Post' : 'Send'}</button>
+              </div>
+            </div>
+          ))}
+        </details>
+      ) : null}
       {err ? <p className="warn">{err}</p> : null}
       {!connected ? <a className="chat-connect" href="/api/ms/connect">Connect Microsoft so {m.name} can send and draft ↗</a> : null}
       <form className="chat-form" onSubmit={submit}>

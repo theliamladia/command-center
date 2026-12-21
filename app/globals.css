@@ -668,3 +668,13 @@ body.chat-full-open .manager { backdrop-filter: none; }
 .tasklist a { color: inherit; text-decoration: underline; }
 
 .manager-lukas { background: linear-gradient(160deg, rgba(64, 156, 255, 0.10), rgba(24, 24, 28, 0.85) 45%); }
+
+/* Approval cards, stacked */
+.acts { border: 1px solid rgba(10,132,255,0.45); border-radius: 14px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.acts-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; list-style: none; font-size: 13px; font-weight: 600; flex-wrap: wrap; }
+.acts-head::-webkit-details-marker { display: none; }
+.acts-all { display: flex; gap: 6px; }
+.acts .act-row { border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 8px 0 2px; margin: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: none; }
+.acts .act-row .act-btns { margin: 0; flex: none; }
+.acts .act-what { min-width: 0; }
+.acts .act-row .act-head, .acts .act-row .act-sub { margin: 0; }
