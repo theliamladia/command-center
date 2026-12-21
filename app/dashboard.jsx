@@ -492,7 +492,7 @@ function TaskList({ clock }) {
   }
   const open = (data?.tasks || []).filter((t) => t.status === 'open' || t.status === 'active');
   return (
-    <details className="manager-team tasklist" open>
+    <details className="manager-team tasklist">
       <summary className="manager-meta">Task list · {data ? open.length + ' open' : 'loading'}</summary>
       <form className="task-add" onSubmit={add}>
         <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Add a task" aria-label="Add a task" />
