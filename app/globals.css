@@ -666,3 +666,5 @@ body.chat-full-open .manager { backdrop-filter: none; }
 .task-title { font-size: 14px; overflow-wrap: anywhere; }
 .task-sub { font-size: 12px; opacity: 0.6; overflow-wrap: anywhere; }
 .tasklist a { color: inherit; text-decoration: underline; }
+
+.manager-lukas { background: linear-gradient(160deg, rgba(64, 156, 255, 0.10), rgba(24, 24, 28, 0.85) 45%); }
