@@ -706,3 +706,12 @@ body.chat-full-open .manager { backdrop-filter: none; }
   .typing i:nth-child(2) { animation-delay: 0.15s !important; }
   .typing i:nth-child(3) { animation-delay: 0.3s !important; }
 }
+
+/* Journal */
+.journal-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.journal-day { font-weight: 600; font-size: 14px; }
+.journal-h { margin: 6px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.55; }
+.journal-row { display: flex; gap: 10px; font-size: 14px; align-items: baseline; min-width: 0; }
+.journal-row > span:last-child { overflow-wrap: anywhere; }
+.journal-time { flex: none; font-size: 12px; opacity: 0.5; min-width: 58px; }
+.journal-note { white-space: pre-wrap; }

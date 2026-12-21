@@ -598,6 +598,63 @@ function TaskList({ clock }) {
   );
 }
 
+function Journal({ clock }) {
+  const [day, setDay] = useState('');
+  const [data, setData] = useState(null);
+  const [note, setNote] = useState('');
+  const load = useCallback(
+    () => fetch('/api/journal' + (day ? '?day=' + day : ''), { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => d && setData(d)).catch(() => {}),
+    [day],
+  );
+  useEffect(() => {
+    load();
+    const t = setInterval(() => { if (!document.hidden) load(); }, 10000);
+    return () => clearInterval(t);
+  }, [load]);
+  function shift(n) {
+    const base = new Date((data?.day || new Date().toISOString().slice(0, 10)) + 'T12:00:00');
+    base.setDate(base.getDate() + n);
+    setDay(base.toISOString().slice(0, 10));
+  }
+  async function add(e) {
+    e.preventDefault();
+    const t = note.trim();
+    if (!t) return;
+    setNote('');
+    await fetch('/api/journal', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: t, kind: 'note', day: data?.day }) }).catch(() => {});
+    load();
+  }
+  const label = data ? new Date(data.day + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) : '';
+  const time = (iso) => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit' });
+  return (
+    <details className="manager-team journal">
+      <summary className="manager-meta">Journal · {data ? (data.done.length + data.notes.length ? data.done.length + ' done, ' + data.notes.length + ' notes' : 'nothing yet') : 'loading'}</summary>
+      <div className="journal-nav">
+        <button type="button" className="btn btn-ghost" onClick={() => shift(-1)} aria-label="Previous day">‹</button>
+        <span className="journal-day">{label}</span>
+        <button type="button" className="btn btn-ghost" onClick={() => shift(1)} aria-label="Next day">›</button>
+      </div>
+      <p className="journal-h">Done</p>
+      <ul className="team-list">
+        {(data?.done || []).map((x) => (
+          <li key={x.id} className="journal-row"><span className="journal-time">{time(x.at)}</span><span>{x.text}</span></li>
+        ))}
+        {data && !data.done.length ? <li className="team-row team-name">Nothing logged yet.</li> : null}
+      </ul>
+      <p className="journal-h">Notes</p>
+      <ul className="team-list">
+        {(data?.notes || []).map((x) => (
+          <li key={x.id} className="journal-row"><span className="journal-time">{time(x.at)}</span><span className="journal-note">{x.text}</span></li>
+        ))}
+      </ul>
+      <form className="task-add" onSubmit={add}>
+        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a journal entry" aria-label="Add a journal entry" />
+        <button type="submit" className="btn">Add</button>
+      </form>
+    </details>
+  );
+}
+
 function ManagerCard({ m, clock, onChange }) {
   const st = MANAGER_STATUS[m.status] || MANAGER_STATUS.on_track;
   const healthy = m.team.filter((t) => ['ok', 'running', 'checking'].includes(t.state)).length;
@@ -650,6 +707,7 @@ function ManagerCard({ m, clock, onChange }) {
       )}
       <Chat m={m} clock={clock} onChange={onChange} />
       {m.id === 'veruca' ? <TaskList clock={clock} /> : null}
+      {m.id === 'veruca' ? <Journal clock={clock} /> : null}
       <details className="manager-team">
         <summary className="manager-meta">Team · {healthy} of {m.team.length} running clean</summary>
         <ul className="team-list">
