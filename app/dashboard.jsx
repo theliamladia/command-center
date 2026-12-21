@@ -306,10 +306,36 @@ function Chat({ m, clock, onChange, team }) {
   const [actions, setActions] = useState([]);
   const [connected, setConnected] = useState(true);
   const [full, setFull] = useState(false);
+  // Natural pacing: new replies wait in a queue, show "typing" from their speaker,
+  // then pop in one at a time. Messages already there on first load show at once.
+  const seen = useRef(null);
+  const [shown, setShown] = useState(() => new Set());
+  const [queue, setQueue] = useState([]);
+  const [typer, setTyper] = useState(null);
+  const fresh = useRef(new Set());
   const box = useRef(null);
   const wrap = useRef(null);
   const apply = (b) => {
-    if (b.messages) setMsgs(b.messages);
+    if (b.messages) {
+      setMsgs(b.messages);
+      if (seen.current === null) {
+        seen.current = new Set(b.messages.map((x) => x.id));
+        setShown(new Set(b.messages.map((x) => x.id)));
+      } else {
+        const add = [];
+        const wait = [];
+        for (const x of b.messages) {
+          if (seen.current.has(x.id)) continue;
+          seen.current.add(x.id);
+          // The real copy of the message Liam just typed replaces the instant one without a second pop.
+          if (!(x.role === 'user' && fresh.current.has('tmp'))) fresh.current.add(x.id);
+          if (x.role === 'assistant') wait.push(x);
+          else add.push(x.id);
+        }
+        if (add.length) setShown((cur) => new Set([...cur, ...add]));
+        if (wait.length) setQueue((cur) => [...cur, ...wait]);
+      }
+    }
     if (b.actions) setActions(b.actions);
     if (typeof b.connected === 'boolean') setConnected(b.connected);
   };
@@ -346,7 +372,7 @@ function Chat({ m, clock, onChange, team }) {
   }
   useEffect(() => {
     if (box.current) box.current.scrollTop = box.current.scrollHeight;
-  }, [msgs, busy, actions, full]);
+  }, [msgs, busy, actions, full, shown, queue]);
   useEffect(() => {
     if (!full) return undefined;
     const body = document.body;
@@ -373,6 +399,22 @@ function Chat({ m, clock, onChange, team }) {
       if (wrap.current) { wrap.current.style.height = ''; wrap.current.style.top = ''; }
     };
   }, [full]);
+  useEffect(() => {
+    if (!queue.length) { setTyper(null); return; }
+    const next = queue[0];
+    setTyper(next.speaker || m.id);
+    const ms = Math.min(2400, 650 + String(next.text || '').length * 9);
+    const t = setTimeout(() => {
+      setShown((cur) => new Set([...cur, next.id]));
+      setQueue((cur) => cur.slice(1));
+    }, ms);
+    return () => clearTimeout(t);
+  }, [queue, m.id]);
+  useEffect(() => {
+    if (!busy) return;
+    const t = setInterval(refresh, 1500); // team replies land one by one; show each as it arrives
+    return () => clearInterval(t);
+  }, [busy, refresh]);
   async function submit(e) {
     e.preventDefault();
     const t = text.trim();
@@ -381,6 +423,8 @@ function Chat({ m, clock, onChange, team }) {
     setBusy(true);
     setErr(null);
     setText('');
+    fresh.current.add('tmp');
+    setShown((cur) => new Set([...cur, 'tmp']));
     setMsgs((cur) => [...(cur || []), { id: 'tmp', role: 'user', text: t, at: new Date().toISOString() }]);
     try {
       const res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: m.id, text: t }) });
@@ -400,7 +444,8 @@ function Chat({ m, clock, onChange, team }) {
   }
   const recent = (i) => i.doneAt && clock - Date.parse(i.doneAt) < 6 * 3600_000;
   const queued = (m.instructions || []).filter((i) => i.status === 'open' || i.status === 'in_progress' || (['done', 'failed', 'declined'].includes(i.status) && recent(i)));
-  const list = msgs || [];
+  const all = msgs || [];
+  const list = all.filter((x) => shown.has(x.id) && !(x.id === 'tmp' && all.some((y) => y.id !== 'tmp' && y.role === 'user' && y.text === x.text)));
   return (
     <div className={'chat' + (full ? ' chat-full' : '')} ref={wrap} role={full ? 'dialog' : undefined} aria-modal={full ? 'true' : undefined} aria-label={full ? 'Chat with ' + m.name : undefined}>
       {full ? (
@@ -426,7 +471,7 @@ function Chat({ m, clock, onChange, team }) {
           const nextSame = list[i + 1] && list[i + 1].role === x.role && list[i + 1].speaker === x.speaker;
           const prevSame = list[i - 1] && list[i - 1].role === x.role && list[i - 1].speaker === x.speaker;
           return (
-            <div key={x.id + '-' + i} className={'bubble-row ' + (mine ? 'bubble-me' : 'bubble-her')}>
+            <div key={x.id + '-' + i} className={'bubble-row ' + (mine ? 'bubble-me' : 'bubble-her') + (fresh.current.has(x.id) ? ' bubble-pop' : '')}>
               {!mine ? (nextSame ? <span className="bubble-av-gap" /> : <img className="bubble-av" src={team ? team[x.speaker]?.avatar || '' : m.avatar} alt="" aria-hidden="true" />) : null}
               <span className={'bubble' + (nextSame ? '' : ' bubble-tail')}>
                 {team && !mine && x.speaker && !prevSame ? <b className="bubble-who">{team[x.speaker]?.name || x.speaker}</b> : null}
@@ -435,10 +480,10 @@ function Chat({ m, clock, onChange, team }) {
             </div>
           );
         })}
-        {busy ? (
-          <div className="bubble-row bubble-her">
-            {m.avatar ? <img className="bubble-av" src={m.avatar} alt="" aria-hidden="true" /> : <span className="bubble-av-gap" />}
-            <span className="bubble bubble-tail typing"><i /><i /><i /></span>
+        {busy || queue.length ? (
+          <div className="bubble-row bubble-her bubble-pop" key={'typing-' + (typer || 'x')}>
+            {(team ? team[typer]?.avatar : m.avatar) ? <img className="bubble-av" src={team ? team[typer]?.avatar : m.avatar} alt="" aria-hidden="true" /> : <span className="bubble-av-gap" />}
+            <span className="bubble bubble-tail typing" aria-label={(team && typer ? team[typer]?.name : m.name) + ' is typing'}><i /><i /><i /></span>
           </div>
         ) : null}
       </div>
