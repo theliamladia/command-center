@@ -268,7 +268,7 @@ const INSTR_TONE = { open: 'plain', in_progress: 'run', done: 'ok', failed: 'bad
 
 const ACT_LABEL = { teams: 'Teams message', email_new: 'Email', email_reply: 'Email reply', mc_schedule: 'Schedule in Mailchimp', mc_unschedule: 'Unschedule in Mailchimp', fb_comment: 'Facebook comment' };
 
-function Chat({ m, clock, onChange }) {
+function Chat({ m, clock, onChange, team }) {
   const [msgs, setMsgs] = useState(null);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -418,22 +418,26 @@ function Chat({ m, clock, onChange }) {
       )}
       <div className="chat-thread" ref={box}>
         {msgs === null ? <p className="chat-empty">Loading…</p> : null}
-        {msgs && !list.length ? <p className="chat-empty">Message {m.name}. She answers in seconds.</p> : null}
+        {msgs && !list.length ? <p className="chat-empty">Message {m.name}. {m.id === 'team' ? 'They answer' : m.id === 'lukas' ? 'He answers' : 'She answers'} in seconds.</p> : null}
         {list.map((x, i) => {
           if (x.role === 'event') return <p key={x.id + '-' + i} className="chat-note">{x.text}</p>;
           if (x.role === 'note') return <p key={x.id + '-' + i} className="chat-note">In Claude chat · {x.text}</p>;
           const mine = x.role === 'user';
-          const nextSame = list[i + 1] && list[i + 1].role === x.role;
+          const nextSame = list[i + 1] && list[i + 1].role === x.role && list[i + 1].speaker === x.speaker;
+          const prevSame = list[i - 1] && list[i - 1].role === x.role && list[i - 1].speaker === x.speaker;
           return (
             <div key={x.id + '-' + i} className={'bubble-row ' + (mine ? 'bubble-me' : 'bubble-her')}>
-              {!mine ? (nextSame ? <span className="bubble-av-gap" /> : <img className="bubble-av" src={m.avatar} alt="" aria-hidden="true" />) : null}
-              <span className={'bubble' + (nextSame ? '' : ' bubble-tail')}>{x.text}</span>
+              {!mine ? (nextSame ? <span className="bubble-av-gap" /> : <img className="bubble-av" src={team ? team[x.speaker]?.avatar || '' : m.avatar} alt="" aria-hidden="true" />) : null}
+              <span className={'bubble' + (nextSame ? '' : ' bubble-tail')}>
+                {team && !mine && x.speaker && !prevSame ? <b className="bubble-who">{team[x.speaker]?.name || x.speaker}</b> : null}
+                {x.text}
+              </span>
             </div>
           );
         })}
         {busy ? (
           <div className="bubble-row bubble-her">
-            <img className="bubble-av" src={m.avatar} alt="" aria-hidden="true" />
+            {m.avatar ? <img className="bubble-av" src={m.avatar} alt="" aria-hidden="true" /> : <span className="bubble-av-gap" />}
             <span className="bubble bubble-tail typing"><i /><i /><i /></span>
           </div>
         ) : null}
@@ -806,6 +810,18 @@ export default function Dashboard() {
 
       {state?.managers?.length ? (
         <Section id="team" title="Your team" sub="Managers who run your scheduled tasks and report to you. You deal with them, not the tasks.">
+          <article className="manager manager-team-chat">
+            <header className="manager-top">
+              <span className="team-avs" aria-hidden="true">
+                {state.managers.map((x) => <img key={x.id} className="avatar avatar-img" src={x.avatar} alt="" />)}
+              </span>
+              <span className="manager-who">
+                <span className="manager-name">Team chat</span>
+                <span className="manager-title">{state.managers.map((x) => x.name).join(', ')}. Name someone, or say "team" for everyone.</span>
+              </span>
+            </header>
+            <Chat m={{ id: 'team', name: 'the team', avatar: null }} clock={clock} onChange={load} team={Object.fromEntries(state.managers.map((x) => [x.id, x]))} />
+          </article>
           <div className="managers">
             {state.managers.map((m) => (
               <ManagerCard key={m.id} m={m} clock={clock} onChange={load} />
