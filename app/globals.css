@@ -726,25 +726,81 @@ body.chat-full-open .manager { backdrop-filter: none; }
 .tab-n { font-size: 11px; background: #0a84ff; color: #fff; border-radius: 999px; padding: 1px 7px; }
 
 /* Tasks tab */
-.tasks-page { display: flex; flex-direction: column; gap: 14px; }
 .tasks-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .tasks-av { width: 56px; height: 56px; border-radius: 50%; border: 2px solid rgba(127,212,163,0.8); }
 .tasks-title { margin: 0; font-size: 32px; }
 .tasks-head .lede { margin: 2px 0 0; }
 .tasks-sync { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .tasks-note { font-size: 13px; opacity: 0.65; }
-.tasks-add select { background: rgba(255,255,255,0.05); border: 1px solid var(--line); border-radius: 10px; color: inherit; font: inherit; font-size: 14px; padding: 8px; }
-.tasks-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.tasks-row { display: flex; align-items: flex-start; gap: 12px; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: rgba(255,255,255,0.02); }
-.tasks-active { border-color: rgba(127,212,163,0.7); }
-.tasks-what { flex: 1; min-width: 0; }
-.tasks-t { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
-.tasks-d { margin: 2px 0 0; font-size: 14px; opacity: 0.7; overflow-wrap: anywhere; }
-.tasks-m { margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; opacity: 0.65; }
-.tasks-m a { color: inherit; }
-.tasks-x { flex: none; font-size: 12px; }
 .tasks-empty { opacity: 0.6; padding: 8px 2px; }
-.tasks-done summary { cursor: pointer; font-size: 13px; opacity: 0.7; }
-.tasks-done ul { margin: 8px 0 0; padding-left: 18px; font-size: 14px; opacity: 0.8; }
 .link { background: none; border: 0; padding: 0; color: #0a84ff; cursor: pointer; font: inherit; font-size: 12px; margin-left: 6px; }
 .chip { border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; }
+
+/* Full-size pages */
+.shell-wide { max-width: 1320px; }
+.shell-page { max-width: none; height: 100dvh; padding: 0; display: flex; flex-direction: column; }
+.shell-page .tabs-top { margin: 0; padding: 10px 16px; }
+.page-frame { flex: 1; width: 100%; border: 0; background: var(--bg); }
+.tabs-top { overflow-x: auto; scrollbar-width: none; }
+.tab-top { flex: none; white-space: nowrap; }
+.tab-bad { background: var(--bad); color: #1a0705; }
+
+/* Katya's email calendar */
+.kat { display: flex; flex-direction: column; gap: 14px; }
+.kat-av { border-color: rgba(255, 125, 110, 0.8); }
+.kat small { display: block; font-size: 12px; font-weight: 400; color: var(--mute); }
+.kat a { color: inherit; text-decoration: none; }
+.kat a:hover { text-decoration: underline; }
+.kat-err { margin: 0; color: var(--bad); }
+.kat-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kat-month { margin: 0; min-width: 9.5em; text-align: center; font-size: 19px; font-weight: 600; }
+.kat-legend { margin-left: auto; display: flex; flex-wrap: wrap; gap: 4px; }
+.kat-key { position: relative; }
+.kat-key > button { display: flex; align-items: center; gap: 7px; background: none; border: 0; border-radius: 8px; color: var(--ink-2); font: inherit; font-size: 13px; padding: 5px 8px; cursor: pointer; }
+.kat-key > button:hover { background: rgba(255,255,255,0.06); }
+.kat-key i, .kat-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; display: inline-block; }
+.kat-pal { position: absolute; right: 0; top: 100%; z-index: 5; display: grid; grid-template-columns: repeat(5, 26px); gap: 8px; padding: 10px; background: var(--card-hi); border: 1px solid var(--line-hi); border-radius: 12px; }
+.kat-pal button { width: 26px; height: 26px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+.kat-pal button.on { border-color: #fff; }
+.kat-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.kat-dow { background: var(--bg-2); color: var(--mute); font-size: 12px; padding: 8px 10px; }
+.kat-day { background: var(--bg); min-height: 104px; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+.kat-out { background: var(--bg-2); }
+.kat-num { font-size: 12px; color: var(--mute); padding: 1px 4px; align-self: flex-start; }
+.kat-wd { display: none; }
+.kat-today .kat-num { background: var(--cream); color: #121214; font-weight: 700; border-radius: 999px; padding: 1px 8px; }
+.kat-pill { display: block; border-radius: 9px; padding: 4px 8px; background: var(--c); color: #101014 !important; font-size: 12px; line-height: 1.3; }
+.kat-pill b { display: block; font-weight: 650; overflow-wrap: anywhere; }
+.kat-pill span { font-size: 11px; }
+.kat-pill.kat-error { box-shadow: 0 0 0 2px var(--bad); }
+.kat-h { margin: 18px 0 0; font-size: 18px; font-weight: 600; }
+.kat-h small { display: inline; margin-left: 8px; font-size: 13px; }
+.kat-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.kat-list li { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-top: 1px solid var(--line); font-size: 14px; }
+.kat-list li:first-child { border-top: 0; }
+.kat-bad { background: rgba(255, 125, 110, 0.09); }
+.kat-what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.kat-when { color: var(--mute); font-size: 13px; text-align: right; }
+.kat-st { flex: none; width: 88px; font-size: 13px; font-weight: 600; color: var(--mute); }
+.kat-st-launched { color: var(--ok); }
+.kat-st-sending { color: var(--run); }
+.kat-st-error { color: var(--bad); }
+.kat-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; }
+.kat-table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+.kat-table th, .kat-table td { text-align: right; padding: 9px 14px; font-weight: 400; white-space: nowrap; }
+.kat-table thead th { color: var(--mute); font-size: 12px; }
+.kat-table tbody tr { border-top: 1px solid var(--line); }
+.kat-table th:first-child { text-align: left; white-space: normal; min-width: 260px; }
+.kat-table tbody th { display: flex; align-items: baseline; gap: 10px; }
+.kat-table td small { display: inline; }
+@media (max-width: 760px) {
+  .kat-grid { display: block; }
+  .kat-dow, .kat-day:not(.kat-has):not(.kat-today) { display: none; }
+  .kat-day { min-height: 0; border-top: 1px solid var(--line); padding: 10px; }
+  .kat-wd { display: inline; }
+  .kat-legend { margin-left: 0; }
+  .kat-pal { left: 0; right: auto; }
+  .kat-list li { flex-wrap: wrap; }
+  .kat-what { flex-basis: 60%; }
+  .kat-when { width: 100%; text-align: left; padding-left: 118px; }
+}

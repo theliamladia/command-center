@@ -1,0 +1,760 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Veruca&#39;s Task List for Mr. Leems</title>
+<meta name="claude:search" content="A to-do list that fills itself from Outlook mail and Teams messages. Start a request to time it, pause or finish it, and the time is saved to a daily record. The record view shows time by day, a daily summary, and past days. A board shows a running list, the task in progress and what needs doing today, with cards you drag between the columns and a sidebar of dates to watch. Also called a task tracker, time log, or work inbox.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout idea: a board of three columns (running list, active, needs done today) with a dates sidebar off to the far right. The record is on its own tab. */
+:root{
+  --bg:#f3f4f1; --surface:#ffffff; --ink:#1a1e22; --muted:#646b72; --line:#dcdfd8;
+  --accent:#0c7a5b; --accent-ink:#ffffff; --run:#e2f5ec; --good:#1c7448; --warn:#9a5b00; --mint:#c9f3de;
+  --display:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#131619; --surface:#1c2024; --ink:#e8ebee; --muted:#98a1a9; --line:#2b3137;
+    --accent:#74dcb4; --accent-ink:#0b1d16; --run:#14302a; --good:#5fc48f; --warn:#e2ab52; --mint:#1d4a3b;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#131619; --surface:#1c2024; --ink:#e8ebee; --muted:#98a1a9; --line:#2b3137;
+  --accent:#74dcb4; --accent-ink:#0b1d16; --run:#14302a; --good:#5fc48f; --warn:#e2ab52; --mint:#1d4a3b;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.45}
+.shell{max-width:1760px;margin:0 auto;display:flex;flex-direction:column}
+.wrap{min-width:0;padding:20px 16px 56px;display:flex;flex-direction:column;gap:18px}
+.board{display:flex;flex-direction:column;gap:18px}
+.col{display:flex;flex-direction:column;gap:10px;min-width:0}
+.row[draggable],.running[draggable]{cursor:grab}
+.col.over{outline:2px dashed var(--accent);outline-offset:4px;border-radius:8px}
+body.dragging .col{min-height:140px}
+/* Shown order: running list, active, needs done today */
+.board .col:nth-child(1){order:3}
+.board .col:nth-child(2){order:2}
+.board .col:nth-child(3){order:1}
+.datesbar{min-width:0;padding:0 16px 56px;display:flex;flex-direction:column;gap:12px}
+.date{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.date.soon{border-color:var(--accent);border-left-width:3px}
+.date.past{opacity:.6}
+.date .when{font-family:var(--mono);font-size:13px;color:var(--accent)}
+.date .left{color:var(--muted);font-size:13px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+form.dateadd{display:flex;flex-direction:column;gap:8px}
+@media (min-width:980px){
+  .shell{flex-direction:row;align-items:flex-start}
+  .wrap{flex:1 1 auto}
+  .board{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start}
+  .board .acts button{padding:4px 8px;font-size:13px}
+  .datesbar{flex:0 0 250px;margin-left:12px;padding:24px 16px 56px 20px;border-left:1px solid var(--line);min-height:100vh;position:sticky;top:0}
+}
+header{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:8px 16px}
+h1{font-family:var(--display);font-size:24px;font-weight:600;margin:0;letter-spacing:-0.01em}
+h2{font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.brand img{width:52px;height:52px;border-radius:50%;flex:none;border:2px solid var(--accent);background:var(--mint)}
+.brand .sub{color:var(--muted);font-size:14px;margin-top:1px}
+.foot{color:var(--muted);font-size:13px;font-style:italic;text-align:center;padding-top:6px}
+.sync{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px}
+button{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--muted)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:500}
+button.quiet{border-color:transparent;background:transparent;color:var(--muted);padding:6px 8px}
+button.quiet:hover{color:var(--ink);border-color:var(--line)}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line)}
+.tabs button{border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;padding:8px 12px;color:var(--muted);font-weight:500}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+section{display:flex;flex-direction:column;gap:14px}
+.notice{background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--warn);border-radius:6px;padding:10px 12px;font-size:14px}
+.running{background:var(--run);border:1px solid var(--accent);border-radius:8px;padding:14px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.running .what{flex:1 1 260px;min-width:0}
+.running .label{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--accent)}
+.timer{font-family:var(--mono);font-size:26px;font-variant-numeric:tabular-nums}
+.idle{border:1px dashed var(--line);border-radius:8px;padding:14px 16px;color:var(--muted)}
+form.add{display:flex;flex-wrap:wrap;gap:8px}
+form.add input{flex:1 1 220px;min-width:0}
+input,select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 10px}
+.list{display:flex;flex-direction:column;gap:8px}
+.row{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+.row .what{flex:1 1 280px;min-width:0}
+.title{font-weight:500;overflow-wrap:anywhere}
+.detail{color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.meta{color:var(--muted);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:2px}
+.meta a{color:var(--accent)}
+.row.pinned{border-color:var(--accent);border-left-width:3px}
+.chip.pin{border-color:var(--accent);color:var(--accent)}
+.chip{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:12px;color:var(--muted)}
+.logged{font-family:var(--mono);font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.acts{display:flex;gap:6px;flex-wrap:wrap}
+.empty{color:var(--muted);padding:8px 2px}
+.daynav{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.summary{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.figs{display:flex;flex-wrap:wrap;gap:8px 28px}
+.fig b{display:block;font-family:var(--mono);font-size:22px;font-weight:500;font-variant-numeric:tabular-nums}
+.fig span{color:var(--muted);font-size:13px}
+.sumtext{font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+td.num,th.num{text-align:right;font-family:var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.done{color:var(--good);font-weight:500}
+.tablewrap{overflow-x:auto}
+.link{background:none;border:0;padding:0;color:var(--accent);cursor:pointer;text-decoration:underline}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:6px;font-size:14px;max-width:90%}
+@media (prefers-reduced-motion: no-preference){.row,.running{transition:border-color .15s}}
+</style>
+</head>
+<body>
+<div class="shell">
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <img alt="Veruca" src="data:image/jpeg;base64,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">
+      <div>
+        <h1>Veruca's Task List</h1>
+        <div class="sub">for Mr. Leems ✨</div>
+      </div>
+    </div>
+    <div class="sync"><span id="syncText">Loading</span><button id="checkNow" type="button" disabled>Check now</button><button id="resync" type="button" title="Run the Command Center sync now, so the dashboard list matches this page" disabled>Force resync</button></div>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button id="tabList" type="button" role="tab" aria-selected="true">List</button>
+    <button id="tabRecord" type="button" role="tab" aria-selected="false">Record</button>
+  </div>
+
+  <div id="notice" class="notice" hidden></div>
+
+  <section id="viewList">
+    
+    <form id="addForm" class="add">
+      <input id="newTitle" type="text" placeholder="Add a task by hand" autocomplete="off" aria-label="New task">
+      <select id="newArea" aria-label="Area">
+        <option>Firm</option>
+        <option>Freedom Practice</option>
+        <option>Other</option>
+      </select>
+      <button type="submit">Add</button>
+    </form>
+    <div class="board">
+      <div class="col">
+        <h2 id="todayHead">Needs done today</h2>
+        <div id="today" class="list"></div>
+      </div>
+      <div class="col">
+        <h2>Active</h2>
+        <div id="active"></div>
+      </div>
+      <div class="col">
+        <h2 id="openHead">Running list</h2>
+    <div id="open" class="list"></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="viewRecord" hidden>
+    <div class="daynav">
+      <button id="prevDay" type="button" aria-label="Previous day">&larr;</button>
+      <input id="dayPick" type="date" aria-label="Day">
+      <button id="nextDay" type="button" aria-label="Next day">&rarr;</button>
+      <button id="todayBtn" type="button">Today</button>
+    </div>
+    <div id="daySummary" class="summary"></div>
+    <div id="dayRows" class="tablewrap"></div>
+    <h2>Recent days</h2>
+    <div id="recent" class="tablewrap"></div>
+  </section>
+  <div class="foot">Kept by Veruca ✨ AI Executive Assistant to Liam Ladia</div>
+</div>
+<aside class="datesbar" aria-label="Dates to watch out for">
+  <h2>Dates to watch out for</h2>
+  <div id="dates" class="list"></div>
+  <form id="dateForm" class="dateadd">
+    <input id="dateWhen" type="date" aria-label="Date">
+    <input id="dateLabel" type="text" placeholder="What is happening" autocomplete="off" aria-label="What is happening">
+    <button type="submit">Add date</button>
+  </form>
+</aside>
+</div>
+<div id="toast" class="toast" hidden></div>
+
+<script>
+(function(){
+  "use strict";
+  var $ = function(id){ return document.getElementById(id); };
+  function el(tag, props){
+    var n = document.createElement(tag), k, i, c;
+    if (props) for (k in props){
+      if (props[k] === null || props[k] === undefined) continue;
+      if (k === "class") n.className = props[k];
+      else if (k === "text") n.textContent = props[k];
+      else if (k.indexOf("on") === 0) n.addEventListener(k.slice(2), props[k]);
+      else n.setAttribute(k, props[k]);
+    }
+    for (i = 2; i < arguments.length; i++){
+      c = arguments[i];
+      if (c === null || c === undefined || c === false) continue;
+      n.appendChild(c.nodeType ? c : document.createTextNode(String(c)));
+    }
+    return n;
+  }
+
+  var tasks = new Map();
+  var meta = {};
+  var db = null, mcp = null, sample = null;
+  var loaded = false, syncing = false, syncNote = "";
+  var view = "list";
+  var selectedDay = dayKey(new Date());
+  var ME = "lladia@sbshlaw.com";
+  var SERVER = "Microsoft 365";
+
+  /* ---------- Teams replies on Start and Finish (Teams chat tasks only, once each) ---------- */
+  var SIGN = "<p><em>Veruca ✨ AI Executive Assistant to Liam Ladia</em></p>";
+  var NOTE = {ackSentAt: "<p>Liam has this and is working on it.</p>", doneSentAt: "<p>Liam has completed this.</p>"};
+  var sending = {};
+  function chatIdOf(t){
+    var m = /\/l\/message\/([^\/?#]+)\//.exec(typeof t.link === "string" ? t.link : "");
+    if (!m) return "";
+    try { return decodeURIComponent(m[1]); } catch (e) { return ""; }
+  }
+  function teamsNote(id, field){
+    var t = tasks.get(id);
+    if (!t || t.source !== "teams" || t[field] || sending[id + field]) return;
+    if (/taylor_ai/i.test(String(t.from || ""))) return;
+    var chatId = chatIdOf(t);
+    if (!chatId || /@thread\.tacv2$/.test(chatId)){ toast("No Teams reply sent: this message is not in a chat."); return; }
+    if (!mcp){ toast("No Teams reply sent: Teams is not connected in this view."); return; }
+    sending[id + field] = 1;
+    mcp.callTool(SERVER, "teams_send_chat_message", {chatId: chatId, body: NOTE[field] + SIGN, bodyType: "html"}, {cache:false}).then(function(){
+      var p = {}; p[field] = iso();
+      toast("Teams reply sent.");
+      return write(function(){ return db.doc("tasks/" + id).update(p); });
+    }).catch(function(e){
+      delete sending[id + field];
+      toast("The Teams reply did not send (" + ((e && e.code) || "error") + ").");
+    });
+  }
+
+  /* ---------- time helpers ---------- */
+  function iso(){ return new Date().toISOString(); }
+  function pad(n){ return (n < 10 ? "0" : "") + n; }
+  function dayKey(d){
+    if (!(d instanceof Date)) d = new Date(d);
+    if (isNaN(d)) return "";
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+  }
+  function dayDate(key){ var p = key.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function fmtDur(ms){
+    ms = Math.max(0, ms || 0);
+    var m = Math.round(ms / 60000);
+    if (ms > 0 && m === 0) return "<1m";
+    var h = Math.floor(m / 60); m = m % 60;
+    return h ? h + "h " + pad(m) + "m" : m + "m";
+  }
+  function fmtClock(ms){
+    var s = Math.max(0, Math.floor(ms / 1000));
+    return Math.floor(s / 3600) + ":" + pad(Math.floor(s / 60) % 60) + ":" + pad(s % 60);
+  }
+  function fmtWhen(v){
+    if (!v) return "";
+    var d = new Date(v); if (isNaN(d)) return "";
+    var opts = dayKey(d) === dayKey(new Date()) ? {hour:"numeric", minute:"2-digit"} : {month:"short", day:"numeric", hour:"numeric", minute:"2-digit"};
+    return d.toLocaleString(undefined, opts);
+  }
+  function fmtDay(key){ return dayDate(key).toLocaleDateString(undefined, {weekday:"long", month:"long", day:"numeric", year:"numeric"}); }
+  function elapsed(t){
+    var ms = t.totalMs || 0;
+    if (t.status === "active" && t.startedAt) ms += Math.max(0, Date.now() - Date.parse(t.startedAt));
+    return ms;
+  }
+
+  /* ---------- notices ---------- */
+  function showNotice(msg){ var n = $("notice"); n.textContent = msg; n.hidden = false; }
+  function hideNotice(){ $("notice").hidden = true; }
+  var toastTimer = null;
+  function toast(msg){
+    var t = $("toast"); t.textContent = msg; t.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.hidden = true; }, 4000);
+  }
+
+  /* ---------- writes: one at a time ---------- */
+  var chain = Promise.resolve();
+  function write(fn){
+    chain = chain.then(fn).catch(function(e){
+      toast("That did not save (" + ((e && e.code) || "error") + "). Try again.");
+    });
+    return chain;
+  }
+  function stopParts(t, now){
+    if (t.status === "active" && t.startedAt){
+      var sessions = (t.sessions || []).concat([{s: t.startedAt, e: now}]);
+      return {sessions: sessions, totalMs: (t.totalMs || 0) + Math.max(0, Date.parse(now) - Date.parse(t.startedAt))};
+    }
+    return {};
+  }
+  function patch(base, extra){ var o = {}, k; for (k in base) o[k] = base[k]; for (k in extra) o[k] = extra[k]; return o; }
+
+  function startTask(id){
+    if (!db) return;
+    teamsNote(id, "ackSentAt");
+    write(async function(){
+      var now = iso();
+      var others = [];
+      tasks.forEach(function(o, oid){ if (o.status === "active" && oid !== id) others.push([oid, o]); });
+      for (var i = 0; i < others.length; i++){
+        await db.doc("tasks/" + others[i][0]).update(patch(stopParts(others[i][1], now), {status:"open", startedAt:null}));
+      }
+      await db.doc("tasks/" + id).update({status:"active", startedAt: now});
+    });
+  }
+  function pauseTask(id){
+    var t = tasks.get(id); if (!db || !t) return;
+    write(function(){ return db.doc("tasks/" + id).update(patch(stopParts(t, iso()), {status:"open", startedAt:null})); });
+  }
+  function finishTask(id){
+    var t = tasks.get(id); if (!db || !t) return;
+    var now = iso();
+    write(function(){ return db.doc("tasks/" + id).update(patch(stopParts(t, now), {status:"done", startedAt:null, doneAt: now})); });
+  }
+  /* Notify: tell the sender on Teams that it is done, then finish. Teams chat tasks only. */
+  function canNotify(t){
+    if (!t || t.source !== "teams" || t.doneSentAt) return false;
+    if (/taylor_ai/i.test(String(t.from || ""))) return false;
+    var c = chatIdOf(t);
+    return !!c && !/@thread\.tacv2$/.test(c);
+  }
+  function notifyTask(id){
+    var t = tasks.get(id); if (!db || !t || !canNotify(t)) return;
+    if (!mcp){ toast("Teams is not connected in this view. Nothing sent, and the task is still open."); return; }
+    var key = id + "doneSentAt";
+    if (sending[key]) return;
+    sending[key] = 1;
+    mcp.callTool(SERVER, "teams_send_chat_message", {chatId: chatIdOf(t), body: NOTE.doneSentAt + SIGN, bodyType: "html"}, {cache:false}).then(function(){
+      toast("Teams reply sent. Task finished.");
+      var cur = tasks.get(id) || t, now = iso();
+      return write(function(){ return db.doc("tasks/" + id).update(patch(stopParts(cur, now), {status:"done", startedAt:null, doneAt: now, doneSentAt: now})); });
+    }).catch(function(e){
+      delete sending[key];
+      toast("The Teams reply did not send (" + ((e && e.code) || "error") + "). The task is still open.");
+    });
+  }
+  function pinTask(id){
+    var t = tasks.get(id); if (!db || !t) return;
+    write(function(){ return db.doc("tasks/" + id).update({pinned: !t.pinned}); });
+  }
+  function todayTask(id){
+    var t = tasks.get(id); if (!db || !t) return;
+    write(function(){ return db.doc("tasks/" + id).update({today: !t.today}); });
+  }
+  function dismissTask(id){
+    var t = tasks.get(id); if (!db || !t) return;
+    var now = iso();
+    write(function(){ return db.doc("tasks/" + id).update(patch(stopParts(t, now), {status:"dismissed", startedAt:null, doneAt: now})); });
+  }
+  function reopenTask(id){
+    if (!db || !tasks.get(id)) return;
+    write(function(){ return db.doc("tasks/" + id).update({status:"open", doneAt:null}); });
+  }
+  function addTask(title, area){
+    if (!db) return;
+    var now = iso();
+    write(function(){
+      return db.collection("tasks").add({title: title, detail:"", from:"Me", source:"manual", area: area, link:"", sourceKey:"", receivedAt: now, createdAt: now, status:"open", startedAt:null, totalMs:0, sessions:[], doneAt:null});
+    });
+  }
+
+  /* ---------- drag cards between columns ---------- */
+  var dragId = null;
+  function dragStart(e, id){
+    dragId = id;
+    try { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(id)); } catch (x) {}
+    document.body.classList.add("dragging");
+  }
+  function dragEnd(){
+    dragId = null; document.body.classList.remove("dragging");
+    Array.prototype.forEach.call(document.querySelectorAll(".col.over"), function(c){ c.classList.remove("over"); });
+  }
+  function moveTask(id, where){
+    var t = tasks.get(id); if (!db || !t) return;
+    if (where === "active"){ if (t.status !== "active") startTask(id); return; }
+    var wantToday = where === "today";
+    if (t.status === "active"){
+      write(function(){ return db.doc("tasks/" + id).update(patch(stopParts(t, iso()), {status:"open", startedAt:null, today: wantToday})); });
+    } else if (t.status === "open" && !!t.today !== wantToday){
+      write(function(){ return db.doc("tasks/" + id).update({today: wantToday}); });
+    }
+  }
+  function wireDrop(colEl, where){
+    if (!colEl) return;
+    colEl.addEventListener("dragover", function(e){ if (!dragId) return; e.preventDefault(); try { e.dataTransfer.dropEffect = "move"; } catch (x) {} colEl.classList.add("over"); });
+    colEl.addEventListener("dragleave", function(e){ if (!colEl.contains(e.relatedTarget)) colEl.classList.remove("over"); });
+    colEl.addEventListener("drop", function(e){ e.preventDefault(); var id = dragId; dragEnd(); if (id) moveTask(id, where); });
+  }
+
+  /* ---------- list view ---------- */
+  function metaLine(t){
+    var m = el("div", {class:"meta"});
+    if (t.pinned) m.appendChild(el("span", {class:"chip pin", text:"Pinned"}));
+    if (t.area) m.appendChild(el("span", {class:"chip", text: t.area}));
+    if (t.from) m.appendChild(el("span", {text: t.from}));
+    var src = t.source === "outlook" ? "Outlook" : t.source === "teams" ? "Teams" : t.source === "veruca" ? "Added by Veruca" : "Added by hand";
+    m.appendChild(el("span", {text: src}));
+    var when = fmtWhen(t.receivedAt || t.createdAt);
+    if (when) m.appendChild(el("span", {text: when}));
+    if (typeof t.link === "string" && t.link.indexOf("https://") === 0) m.appendChild(el("a", {href: t.link, target:"_blank", rel:"noopener", text:"Open message"}));
+    return m;
+  }
+  function renderList(){
+    var act = $("active"); act.textContent = "";
+    var activeId = null, activeTask = null;
+    tasks.forEach(function(t, id){ if (t.status === "active" && !activeTask){ activeTask = t; activeId = id; } });
+    if (activeTask){
+      act.appendChild(el("div", {class:"running", draggable:"true", ondragstart:function(e){ dragStart(e, activeId); }, ondragend:dragEnd},
+        el("div", {class:"what"},
+          el("div", {class:"label", text:"In progress"}),
+          el("div", {class:"title", text: activeTask.title || "Untitled"}),
+          metaLine(activeTask)),
+        el("div", {class:"timer", id:"activeTimer", text: fmtClock(elapsed(activeTask))}),
+        el("div", {class:"acts"},
+          el("button", {type:"button", onclick:function(){ pauseTask(activeId); }, text:"Pause"}),
+          el("button", {type:"button", class:"primary", title:"Finish without a Teams message", onclick:function(){ finishTask(activeId); }, text:"Finish"}),
+          canNotify(activeTask) ? el("button", {type:"button", title:"Tell the sender on Teams it is done, then finish", onclick:function(){ notifyTask(activeId); }, text:"Notify"}) : null)));
+    } else {
+      act.appendChild(el("div", {class:"idle", text: loaded ? "Nothing in progress, sir. Start one and I'll run the clock ✨" : "Loading the list"}));
+    }
+
+    var open = [];
+    tasks.forEach(function(t, id){ if (t.status === "open") open.push([id, t]); });
+    open.sort(function(a, b){ if (!!a[1].pinned !== !!b[1].pinned) return a[1].pinned ? -1 : 1; return String(b[1].receivedAt || b[1].createdAt || "").localeCompare(String(a[1].receivedAt || a[1].createdAt || "")); });
+    var todayRows = open.filter(function(p){ return !!p[1].today; });
+    open = open.filter(function(p){ return !p[1].today; });
+    $("openHead").textContent = "Running list" + (open.length ? " (" + open.length + ")" : "");
+    $("todayHead").textContent = "Needs done today" + (todayRows.length ? " (" + todayRows.length + ")" : "");
+    var tbox = $("today"); tbox.textContent = "";
+    if (!todayRows.length){
+      tbox.appendChild(el("div", {class:"empty", text: loaded ? "Nothing marked for today, sir. Tap Today on a task to move it here ✨" : ""}));
+    }
+    var box = $("open"); box.textContent = "";
+    if (!open.length){
+      box.appendChild(el("div", {class:"empty", text: loaded ? "Nothing open. We love to see it ✨ New ones land here after each check." : ""}));
+    }
+    todayRows.map(function(p){ return [p[0], p[1], tbox]; }).concat(open.map(function(p){ return [p[0], p[1], box]; })).forEach(function(pair){
+      var id = pair[0], t = pair[1], box = pair[2];
+      box.appendChild(el("div", {class: t.pinned ? "row pinned" : "row", draggable:"true", ondragstart:function(e){ dragStart(e, id); }, ondragend:dragEnd},
+        el("div", {class:"what"},
+          el("div", {class:"title", text: t.title || "Untitled"}),
+          t.detail ? el("div", {class:"detail", text: t.detail}) : null,
+          metaLine(t)),
+        (t.totalMs || 0) > 0 ? el("span", {class:"logged", text: fmtDur(t.totalMs) + " so far"}) : null,
+        el("div", {class:"acts"},
+          el("button", {type:"button", class:"primary", onclick:function(){ startTask(id); }, text: (t.totalMs || 0) > 0 ? "Resume" : "Start"}),
+          el("button", {type:"button", title:"Finish without a Teams message", onclick:function(){ finishTask(id); }, text:"Finish"}),
+          el("button", {type:"button", title: t.today ? "Move back to the running list" : "Move to Needs done today", onclick:function(){ todayTask(id); }, text: t.today ? "Not today" : "Today"}),
+          el("button", {type:"button", title:"Keep this at the top of the list", onclick:function(){ pinTask(id); }, text: t.pinned ? "Unpin" : "Pin"}),
+          canNotify(t) ? el("button", {type:"button", title:"Tell the sender on Teams it is done, then finish", onclick:function(){ notifyTask(id); }, text:"Notify"}) : null,
+          el("button", {type:"button", class:"quiet", title:"Remove from the list without logging it", onclick:function(){ dismissTask(id); }, text:"Not a task"}))));
+    });
+  }
+
+  /* ---------- dates to watch out for (kept in meta/dates) ---------- */
+  var dates = [], datesLoaded = false;
+  function renderDates(){
+    var dbox = $("dates"); if (!dbox) return; dbox.textContent = "";
+    var today = dayDate(dayKey(new Date())).getTime();
+    var list = dates.filter(function(d){ return d && /^\d{4}-\d{2}-\d{2}$/.test(String(d.date || "")); });
+    list.sort(function(a, b){ return String(a.date).localeCompare(String(b.date)); });
+    if (!list.length){ dbox.appendChild(el("div", {class:"empty", text: datesLoaded ? "No dates yet. Add one below ✨" : "Loading dates"})); return; }
+    list.forEach(function(d){
+      var n = Math.round((dayDate(d.date).getTime() - today) / 86400000);
+      var left = n === 0 ? "Today" : n === 1 ? "Tomorrow" : n > 1 ? "In " + n + " days" : n === -1 ? "Yesterday" : Math.abs(n) + " days ago";
+      dbox.appendChild(el("div", {class: n < 0 ? "date past" : n <= 7 ? "date soon" : "date"},
+        el("div", {class:"when", text: dayDate(d.date).toLocaleDateString(undefined, {weekday:"short", month:"short", day:"numeric", year:"numeric"})}),
+        el("div", {class:"title", text: d.label || "Untitled"}),
+        el("div", {class:"left"}, el("span", {text: left}),
+          el("button", {type:"button", class:"quiet", title:"Take this date off the sidebar", onclick:function(){ removeDate(d.id); }, text:"Remove"}))));
+    });
+  }
+  function saveDates(next){
+    if (!db || !datesLoaded){ toast("The dates are not connected yet."); return; }
+    write(function(){ return db.doc("meta/dates").set({items: next}); });
+  }
+  function addDate(date, label){ saveDates(dates.concat([{id: "d" + Date.now(), date: date, label: label}])); }
+  function removeDate(id){ saveDates(dates.filter(function(d){ return d && d.id !== id; })); }
+  renderDates();
+
+  /* ---------- record view ---------- */
+  function dayData(day){
+    var rows = [];
+    tasks.forEach(function(t, id){
+      var ms = 0;
+      (t.sessions || []).forEach(function(s){ if (s && s.s && dayKey(s.s) === day) ms += Math.max(0, Date.parse(s.e) - Date.parse(s.s)); });
+      if (t.status === "active" && t.startedAt && dayKey(t.startedAt) === day) ms += Math.max(0, Date.now() - Date.parse(t.startedAt));
+      var finished = t.status === "done" && t.doneAt && dayKey(t.doneAt) === day;
+      if (ms > 0 || finished) rows.push({id: id, t: t, ms: ms, finished: finished});
+    });
+    rows.sort(function(a, b){ return b.ms - a.ms; });
+    return rows;
+  }
+  function summaryText(day, rows){
+    if (!rows.length) return fmtDay(day) + ": nothing logged.";
+    var total = 0, fin = 0, areas = {}, k;
+    rows.forEach(function(r){ total += r.ms; if (r.finished) fin++; var a = r.t.area || "Other"; areas[a] = (areas[a] || 0) + r.ms; });
+    var parts = [];
+    for (k in areas) if (areas[k] > 0) parts.push(k + " " + fmtDur(areas[k]));
+    var s = fmtDay(day) + ": " + fmtDur(total) + " logged on " + rows.length + (rows.length === 1 ? " task, " : " tasks, ") + fin + " finished.";
+    if (parts.length) s += " " + parts.join(", ") + ".";
+    if (rows[0].ms > 0) s += " Longest: " + (rows[0].t.title || "Untitled") + " (" + fmtDur(rows[0].ms) + ").";
+    return s;
+  }
+  function renderRecord(){
+    $("dayPick").value = selectedDay;
+    var rows = dayData(selectedDay);
+    var total = 0, fin = 0;
+    rows.forEach(function(r){ total += r.ms; if (r.finished) fin++; });
+    var text = summaryText(selectedDay, rows);
+    var sum = $("daySummary"); sum.textContent = "";
+    sum.appendChild(el("div", {class:"figs"},
+      el("div", {class:"fig"}, el("b", {text: fmtDur(total)}), el("span", {text:"logged"})),
+      el("div", {class:"fig"}, el("b", {text: String(rows.length)}), el("span", {text: rows.length === 1 ? "task worked" : "tasks worked"})),
+      el("div", {class:"fig"}, el("b", {text: String(fin)}), el("span", {text:"finished"}))));
+    sum.appendChild(el("div", {class:"sumtext", text: text}));
+    sum.appendChild(el("div", null, el("button", {type:"button", onclick:function(){
+      try { navigator.clipboard.writeText(text).then(function(){ toast("Summary copied."); }, function(){ toast("Copy was blocked. Select the text to copy it."); }); }
+      catch (e) { toast("Copy was blocked. Select the text to copy it."); }
+    }, text:"Copy summary"})));
+
+    var box = $("dayRows"); box.textContent = "";
+    if (rows.length){
+      var tb = el("tbody");
+      rows.forEach(function(r){
+        tb.appendChild(el("tr", null,
+          el("td", null, el("div", {class:"title", text: r.t.title || "Untitled"}), el("div", {class:"detail", text: [r.t.area, r.t.from].filter(Boolean).join(" · ")})),
+          el("td", null, r.finished ? el("span", {class:"done", text:"Finished"}) : el("span", {class:"detail", text: r.t.status === "active" ? "In progress" : "Open"})),
+          el("td", {class:"num", text: fmtDur(r.ms)}),
+          el("td", null, r.t.status === "done" ? el("button", {type:"button", class:"link", onclick:function(){ reopenTask(r.id); }, text:"Reopen"}) : null)));
+      });
+      box.appendChild(el("table", null,
+        el("thead", null, el("tr", null, el("th", {text:"Task"}), el("th", {text:"Status"}), el("th", {class:"num", text:"Time"}), el("th", {text:""}))), tb));
+    }
+
+    var days = {};
+    function bump(key, ms, fin){ if (!key) return; if (!days[key]) days[key] = {ms:0, fin:0}; days[key].ms += ms; days[key].fin += fin; }
+    tasks.forEach(function(t){
+      (t.sessions || []).forEach(function(s){ if (s && s.s) bump(dayKey(s.s), Math.max(0, Date.parse(s.e) - Date.parse(s.s)), 0); });
+      if (t.status === "done" && t.doneAt) bump(dayKey(t.doneAt), 0, 1);
+    });
+    var keys = Object.keys(days).sort().reverse().slice(0, 14);
+    var rec = $("recent"); rec.textContent = "";
+    if (!keys.length){ rec.appendChild(el("div", {class:"empty", text:"No days recorded yet. Finished and timed tasks build this list."})); return; }
+    var rb = el("tbody");
+    keys.forEach(function(k){
+      rb.appendChild(el("tr", null,
+        el("td", null, el("button", {type:"button", class:"link", onclick:function(){ selectedDay = k; renderRecord(); }, text: dayDate(k).toLocaleDateString(undefined, {weekday:"short", month:"short", day:"numeric"})})),
+        el("td", {class:"num", text: String(days[k].fin)}),
+        el("td", {class:"num", text: fmtDur(days[k].ms)})));
+    });
+    rec.appendChild(el("table", null,
+      el("thead", null, el("tr", null, el("th", {text:"Day"}), el("th", {class:"num", text:"Finished"}), el("th", {class:"num", text:"Time"}))), rb));
+  }
+
+  function render(){ if (view === "list") renderList(); else renderRecord(); }
+  function setView(v){
+    view = v;
+    $("viewList").hidden = v !== "list"; $("viewRecord").hidden = v !== "record";
+    $("tabList").setAttribute("aria-selected", String(v === "list"));
+    $("tabRecord").setAttribute("aria-selected", String(v === "record"));
+    render();
+  }
+  function shiftDay(n){ var d = dayDate(selectedDay); d.setDate(d.getDate() + n); selectedDay = dayKey(d); renderRecord(); }
+
+  /* ---------- checking Outlook and Teams ---------- */
+  function renderSync(){
+    var s = meta && meta.lastChecked ? "Checked " + fmtWhen(meta.lastChecked) : (loaded ? "Not checked yet" : "Loading");
+    if (syncing) s = "Checking Outlook and Teams";
+    else if (syncNote) s += " · " + syncNote;
+    $("syncText").textContent = s;
+    $("checkNow").disabled = syncing || !(db && mcp && sample);
+  }
+  function blocks(result){
+    var out = [];
+    function take(v){ if (Array.isArray(v)) v.forEach(take); else if (v && typeof v === "object") out.push(v); }
+    if (result && Array.isArray(result.content)){
+      result.content.forEach(function(b){ if (b && b.type === "text" && typeof b.text === "string"){ try { take(JSON.parse(b.text)); } catch (e) {} } });
+    }
+    if (!out.length && result) take(result.payload);
+    return out;
+  }
+  function tail(id){ return String(id).replace(/[^A-Za-z0-9]/g, "").slice(-24); }
+  var TAYLOR_SKIP = /VA Activity Digest|Dynamics\s*(?:→|->|to)\s*HubSpot sync|Monday morning meeting/i;
+  function isTaylor(it){ return /taylor_ai/i.test(it.addr) || /taylor_ai/i.test(it.from); }
+  var AUTO = /no-?reply|do-?not-?reply|notification|avanan|workflows@|mailer-daemon|calendar-/i;
+
+  async function check(){
+    if (syncing || !(db && mcp && sample) || !loaded) return;
+    syncing = true; syncNote = ""; renderSync();
+    /* The Teams search returns nothing when afterDateTime carries milliseconds, and its index can lag.
+       So search from 5 minutes before the last check, in whole seconds. Items already listed are skipped by key. */
+    var sinceMs = Date.parse((meta && meta.lastChecked) || "") || (Date.now() - 24 * 3600 * 1000);
+    var since = new Date(sinceMs - 5 * 60 * 1000).toISOString().replace(/\.\d{3}Z$/, "Z");
+    var began = iso().replace(/\.\d{3}Z$/, "Z");
+    var items = [], failed = [];
+    try {
+      var r1 = await mcp.callTool(SERVER, "outlook_email_search", {order:"newest", afterDateTime: since, limit: 25}, {cache:false});
+      blocks(r1).forEach(function(m){
+        if (!m.id || !m.receivedDateTime) return;
+        items.push({key:"o" + tail(m.id), sourceKey: String(m.id), source:"outlook", from: m.senderName || m.sender || "", addr: String(m.sender || ""), to: (m.recipients || []).join(", "), subject: m.subject || "", text: String(m.summary || "").slice(0, 500), at: m.receivedDateTime, link: m.webLink || ""});
+      });
+    } catch (e) { failed.push("Outlook (" + ((e && e.code) || "error") + ")"); }
+    try {
+      var off = 0, seen = {};
+      for (var pg = 0; pg < 4 && off !== null; pg++){
+        var r2 = await mcp.callTool(SERVER, "chat_message_search", {query:"*", recipient: ME, afterDateTime: since, limit: 25, offset: off}, {cache:false});
+        var next = null;
+        blocks(r2).forEach(function(m){
+          if (typeof m.nextOffset === "number") next = m.nextOffset;
+          if (!m.id || !m.createdDateTime || seen[m.id]) return;
+          seen[m.id] = 1;
+          var f = m.from || {};
+          items.push({key:"t" + tail(m.id), sourceKey: String(m.id), source:"teams", from: f.displayName || "", addr: String(f.email || ""), to:"", subject:"", text: String(m.summary || "").slice(0, 500), at: m.createdDateTime, link: m.webUrl || ""});
+        });
+        off = next !== null && next > off ? next : null;
+      }
+    } catch (e) { failed.push("Teams (" + ((e && e.code) || "error") + ")"); }
+
+    items = items.filter(function(it){
+      if (tasks.has(it.key)) return false;
+      if (Date.parse(it.at) <= Date.parse(since)) return false;
+      if (it.addr.toLowerCase() === ME) return false;
+      if (AUTO.test(it.addr) || AUTO.test(it.from)) return false;
+      if (isTaylor(it) && TAYLOR_SKIP.test(it.text)) return false;
+      return true;
+    });
+
+    var added = 0, done = {}, ok = failed.length < 2;
+    if (items.length){
+      try {
+        var prompt = "You sort messages for Liam Ladia, Director of Technology at Sheppard Law Firm, who also works for The Freedom Practice. " +
+          "Below is a JSON list of new Outlook emails and Teams messages. Pick only the ones where a person asks Liam to do something or is waiting on him. " +
+          "Skip newsletters, sales pitches, automated reports, status chatter, greetings, thanks, and messages addressed to someone else. " +
+          "Taylor_AI is the firm's AI assistant. Include every Taylor_AI message in the list, whatever it says, with a short title that says what it is about. " +
+          "Answer with a JSON array only. Each entry: {\"key\": the item's key, \"title\": a short action in plain words, at most 80 characters, \"detail\": one sentence of context, \"area\": \"Firm\" or \"Freedom Practice\"}. " +
+          "Use \"Freedom Practice\" when the message is about The Freedom Practice, BluePrint, or was sent to a 4freedompractice.com address. Answer [] if none qualify.\n\n" +
+          JSON.stringify(items.map(function(it){ return {key: it.key, source: it.source, from: it.from, to: it.to, subject: it.subject, text: it.text}; }));
+        var picked = await sample.json(prompt, {modelTier:"quick", cache:false});
+        if (picked && !Array.isArray(picked) && Array.isArray(picked.items)) picked = picked.items;
+        if (!Array.isArray(picked)) picked = [];
+        var byKey = {}; items.forEach(function(it){ byKey[it.key] = it; });
+        for (var i = 0; i < picked.length; i++){
+          var p = picked[i], it = p && byKey[p.key];
+          if (!it || tasks.has(it.key) || typeof p.title !== "string" || !p.title.trim()) continue;
+          await db.doc("tasks/" + it.key).set({title: p.title.trim().slice(0, 120), detail: typeof p.detail === "string" ? p.detail.slice(0, 300) : "", from: it.from, source: it.source, area: p.area === "Freedom Practice" ? "Freedom Practice" : "Firm", link: it.link, sourceKey: it.sourceKey, receivedAt: it.at, createdAt: iso(), status:"open", startedAt:null, totalMs:0, sessions:[], doneAt:null});
+          added++; done[it.key] = 1;
+        }
+      for (var j = 0; j < items.length; j++){
+          var ti = items[j];
+          if (!isTaylor(ti) || done[ti.key] || tasks.has(ti.key)) continue;
+          await db.doc("tasks/" + ti.key).set({title: ti.text.replace(/\s+/g, " ").trim().slice(0, 80) || "Message from Taylor_AI", detail: "", from: ti.from, source: ti.source, area: "Firm", link: ti.link, sourceKey: ti.sourceKey, receivedAt: ti.at, createdAt: iso(), status:"open", startedAt:null, totalMs:0, sessions:[], doneAt:null});
+          added++; done[ti.key] = 1;
+        }
+      } catch (e) { ok = false; failed.push("sorting (" + ((e && e.code) || "error") + ")"); }
+    }
+    if (ok){
+      try { await db.doc("meta/sync").set({lastChecked: began, by:"page"}); } catch (e) {}
+    }
+    syncNote = failed.length ? "could not reach " + failed.join(", ") : (added ? added + " new" : "nothing new");
+    syncing = false; renderSync();
+  }
+
+  /* ---------- wiring ---------- */
+  $("tabList").addEventListener("click", function(){ setView("list"); });
+  $("tabRecord").addEventListener("click", function(){ setView("record"); });
+  $("prevDay").addEventListener("click", function(){ shiftDay(-1); });
+  $("nextDay").addEventListener("click", function(){ shiftDay(1); });
+  $("todayBtn").addEventListener("click", function(){ selectedDay = dayKey(new Date()); renderRecord(); });
+  $("dayPick").addEventListener("change", function(e){ if (e.target.value){ selectedDay = e.target.value; renderRecord(); } });
+  $("addForm").addEventListener("submit", function(e){
+    e.preventDefault();
+    var v = $("newTitle").value.trim(); if (!v) return;
+    if (!db){ toast("The list is not connected yet."); return; }
+    addTask(v, $("newArea").value); $("newTitle").value = "";
+  });
+  $("checkNow").addEventListener("click", function(){ check(); });
+  $("dateForm").addEventListener("submit", function(e){
+    e.preventDefault();
+    var d = $("dateWhen").value, l = $("dateLabel").value.trim();
+    if (!d || !l){ toast("Pick a date and name it."); return; }
+    addDate(d, l); $("dateWhen").value = ""; $("dateLabel").value = "";
+  });
+  setInterval(renderDates, 3600000);
+  wireDrop($("open").parentNode, "run");
+  wireDrop($("active").parentNode, "active");
+  wireDrop($("today").parentNode, "today");
+
+  /* Force resync: start the Command Center sync task now (it copies tasks both ways). */
+  var SYNC_TRIGGER = "trig_01LALTieTj7aGGrBGv9VEFh9";
+  var CCR = "Claude Code Remote";
+  var resyncBusy = false;
+  function setResync(){ $("resync").disabled = resyncBusy || !mcp; }
+  $("resync").addEventListener("click", function(){
+    if (!mcp || resyncBusy) return;
+    resyncBusy = true; setResync();
+    $("resync").textContent = "Starting";
+    mcp.callTool(CCR, "fire_trigger", {trigger_id: SYNC_TRIGGER}, {cache:false}).then(function(){
+      $("resync").textContent = "Syncing";
+      toast("Resync started. The dashboard list updates in about 2 minutes.");
+      setTimeout(function(){ resyncBusy = false; $("resync").textContent = "Force resync"; setResync(); }, 120000);
+    }).catch(function(e){
+      resyncBusy = false; $("resync").textContent = "Force resync"; setResync();
+      var code = (e && e.code) || "error";
+      toast(code === "server_not_connected" ? "Resync needs the Claude Code Remote connector in this view." : "Resync did not start (" + code + ").");
+    });
+  });
+  setInterval(function(){
+    var n = $("activeTimer"); if (!n) return;
+    tasks.forEach(function(t){ if (t.status === "active") n.textContent = fmtClock(elapsed(t)); });
+  }, 1000);
+
+  render(); renderSync();
+
+  (async function(){
+    if (!window.claude || typeof window.claude.use !== "function"){ showNotice("Open this page inside Claude to load your list."); return; }
+    var loadTimer = setTimeout(function(){ if (!loaded) showNotice("The list cannot be reached yet. It will appear when the connection answers."); }, 10000);
+    db = await window.claude.use("db");
+    if (!db){ clearTimeout(loadTimer); showNotice("Sign in to Claude to load your list."); return; }
+    db.collection("tasks").onSnapshot(function(snap){
+      tasks.clear();
+      snap.docs.forEach(function(d){ var v = d.data(); if (v) tasks.set(d.id, v); });
+      if (!snap.metadata || !snap.metadata.fromCache){ loaded = true; clearTimeout(loadTimer); hideNotice(); }
+      render(); renderSync();
+    }, function(err){
+      clearTimeout(loadTimer);
+      showNotice("The list stopped updating (" + ((err && err.code) || "error") + "). Reload the page to reconnect.");
+    });
+    db.doc("meta/sync").onSnapshot(function(s){ meta = s.exists ? (s.data() || {}) : {}; renderSync(); }, function(){});
+    db.doc("meta/dates").onSnapshot(function(s){ var v = s.exists ? (s.data() || {}) : {}; dates = Array.isArray(v.items) ? v.items : []; datesLoaded = true; renderDates(); }, function(){});
+    Promise.all([window.claude.use("mcp"), window.claude.use("sample")]).then(function(r){
+      mcp = r[0]; sample = r[1]; renderSync(); setResync();
+      if (mcp && sample){
+        setTimeout(check, 1500);
+        setInterval(function(){ if (!document.hidden) check(); }, 10 * 60 * 1000);
+      } else {
+        syncNote = "live checking is not available in this view"; renderSync();
+      }
+    });
+  })();
+})();
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

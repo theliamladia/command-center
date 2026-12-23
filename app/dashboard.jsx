@@ -1,5 +1,6 @@
 'use client';
 
+import KatyaPage, { useCalendar } from './katya';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 const ZONE = 'America/New_York';
@@ -543,7 +544,6 @@ function Chat({ m, clock, onChange, team }) {
   );
 }
 
-const TASK_PAGE = 'https://claude.ai/artifact/QpXCp5fmrG9NFZJBXpFttw';
 
 function TaskList({ clock }) {
   const [data, setData] = useState(null);
@@ -591,7 +591,7 @@ function TaskList({ clock }) {
         {data && !open.length ? <li className="team-row team-name">Nothing open.</li> : null}
       </ul>
       <p className="manager-meta">
-        <a href={TASK_PAGE} target="_blank" rel="noopener noreferrer">Open the full list with timers ↗</a>
+        <a href="#tasks">Open the full list with timers</a>
         {data?.syncedAt ? ' · synced ' + when(data.syncedAt, clock) : ' · not synced yet'}
       </p>
     </details>
@@ -747,117 +747,18 @@ function LinkList({ items, empty, render }) {
   return <ul className="rows">{items.map(render)}</ul>;
 }
 
-function Tabs({ tab, setTab, openCount }) {
+const TABS = ['dash', 'tasks', 'katya'];
+function Tabs({ tab, setTab, openCount, errors }) {
   return (
     <nav className="tabs-top" aria-label="Views">
       <button type="button" className={'tab-top' + (tab === 'dash' ? ' on' : '')} onClick={() => setTab('dash')}>Command Center</button>
       <button type="button" className={'tab-top' + (tab === 'tasks' ? ' on' : '')} onClick={() => setTab('tasks')}>
         <img src="/veruca.png" alt="" aria-hidden="true" className="tab-av" />Veruca's Task List{openCount ? <span className="tab-n">{openCount}</span> : null}
       </button>
+      <button type="button" className={'tab-top' + (tab === 'katya' ? ' on' : '')} onClick={() => setTab('katya')}>
+        <img src="/katya.png" alt="" aria-hidden="true" className="tab-av" />Katya's Email Calendar{errors ? <span className="tab-n tab-bad" title="Emails with a problem">{errors}</span> : null}
+      </button>
     </nav>
-  );
-}
-
-function TasksPage({ clock }) {
-  const [data, setData] = useState(null);
-  const [title, setTitle] = useState('');
-  const [area, setArea] = useState('Firm');
-  const [checking, setChecking] = useState(false);
-  const [note, setNote] = useState(null);
-  const load = useCallback(
-    () => fetch('/api/tasks', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => d && setData(d)).catch(() => {}),
-    [],
-  );
-  const check = useCallback(async (quiet) => {
-    setChecking(true);
-    try {
-      const r = await fetch('/api/tasks/intake', { method: 'POST' });
-      const b = await r.json().catch(() => ({}));
-      if (!quiet) setNote(b.error ? 'Could not check: ' + b.error : b.added ? b.added + ' new' : 'Nothing new');
-      await load();
-    } finally {
-      setChecking(false);
-    }
-  }, [load]);
-  useEffect(() => {
-    load();
-    const a = setInterval(() => { if (!document.hidden) load(); }, 5000);
-    return () => clearInterval(a);
-  }, [load]);
-  async function send(payload) {
-    await fetch('/api/tasks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) }).catch(() => {});
-    load();
-  }
-  function add(e) {
-    e.preventDefault();
-    const t = title.trim();
-    if (!t) return;
-    setTitle('');
-    send({ action: 'add', title: t, area });
-  }
-  const all = data?.tasks || [];
-  const open = all.filter((t) => t.status === 'open' || t.status === 'active');
-  const todayKey = new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
-  const doneToday = all.filter((t) => t.status === 'done' && t.doneAt && new Date(t.doneAt).toLocaleDateString('en-CA', { timeZone: 'America/New_York' }) === todayKey);
-  const src = (t) => (t.source === 'outlook' ? 'Outlook' : t.source === 'teams' ? 'Teams' : t.source === 'veruca' ? 'Veruca' : 'Added by hand');
-  return (
-    <section className="tasks-page">
-      <header className="tasks-head">
-        <img src="/veruca.png" alt="" aria-hidden="true" className="tasks-av" />
-        <div>
-          <h1 className="display tasks-title">Veruca's Task List</h1>
-          <p className="lede">for Mr. Leems ✨ · {open.length} open{doneToday.length ? ' · ' + doneToday.length + ' done today' : ''}</p>
-        </div>
-        <div className="tasks-sync">
-          <button type="button" className="btn btn-ghost" disabled={checking} onClick={() => check(false)}>{checking ? 'Checking…' : 'Check Outlook and Teams'}</button>
-          {note ? <span className="tasks-note">{note}</span> : null}
-        </div>
-      </header>
-      <form className="task-add tasks-add" onSubmit={add}>
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Add a task" aria-label="Add a task" />
-        <select value={area} onChange={(e) => setArea(e.target.value)} aria-label="Area">
-          <option>Firm</option>
-          <option>Freedom Practice</option>
-          <option>Other</option>
-        </select>
-        <button type="submit" className="btn">Add</button>
-      </form>
-      <ul className="tasks-list">
-        {open.map((t) => (
-          <li key={t.id} className={'tasks-row' + (t.status === 'active' ? ' tasks-active' : '')}>
-            <button type="button" className="task-check" aria-label={'Finish ' + t.title} disabled={t.status === 'active'} onClick={() => send({ id: t.id, action: 'done' })} />
-            <div className="tasks-what">
-              <p className="tasks-t">{t.title}</p>
-              {t.detail ? <p className="tasks-d">{t.detail}</p> : null}
-              <p className="tasks-m">
-                <span className="chip">{t.area}</span>
-                {t.from ? <span>{t.from}</span> : null}
-                {src(t) !== t.from ? <span>{src(t)}</span> : null}
-                <span>{t.status === 'active' ? 'timing now' : when(t.receivedAt, clock)}</span>
-                {t.link && t.link.startsWith('https://') ? <a href={t.link} target="_blank" rel="noopener noreferrer">Open message ↗</a> : null}
-              </p>
-            </div>
-            <button type="button" className="btn btn-ghost tasks-x" disabled={t.status === 'active'} onClick={() => send({ id: t.id, action: 'dismiss' })}>Not a task</button>
-          </li>
-        ))}
-        {data && !open.length ? <li className="tasks-empty">Nothing open. We love to see it ✨</li> : null}
-      </ul>
-      {doneToday.length ? (
-        <details className="tasks-done">
-          <summary>Done today ({doneToday.length})</summary>
-          <ul>
-            {doneToday.map((t) => (
-              <li key={t.id}>
-                {t.title} <button type="button" className="link" onClick={() => send({ id: t.id, action: 'reopen' })}>Reopen</button>
-              </li>
-            ))}
-          </ul>
-        </details>
-      ) : null}
-      <p className="manager-meta">
-        Checks Outlook and Teams every 10 minutes while open · timers live on <a href={TASK_PAGE} target="_blank" rel="noopener noreferrer">the full page ↗</a>
-      </p>
-    </section>
   );
 }
 
@@ -871,19 +772,23 @@ export default function Dashboard() {
   const [openCount, setOpenCount] = useState(0);
   const setTab = (t) => {
     setTabState(t);
-    try { history.replaceState(null, '', t === 'tasks' ? '#tasks' : location.pathname); } catch {}
+    try { history.replaceState(null, '', t === 'dash' ? location.pathname : '#' + t); } catch {}
     window.scrollTo(0, 0);
   };
   useEffect(() => {
-    if (location.hash === '#tasks') setTabState('tasks');
+    const fromHash = () => { if (TABS.includes(location.hash.slice(1))) setTabState(location.hash.slice(1)); };
+    fromHash();
+    window.addEventListener('hashchange', fromHash);
     const f = () => fetch('/api/tasks', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => d && setOpenCount(d.tasks.filter((t) => t.status === 'open' || t.status === 'active').length)).catch(() => {});
     const intake = () => fetch('/api/tasks/intake', { method: 'POST' }).then(f).catch(() => {});
     f();
     intake();
     const t = setInterval(f, 30000);
     const n = setInterval(intake, 10 * 60_000);
-    return () => { clearInterval(t); clearInterval(n); };
+    return () => { clearInterval(t); clearInterval(n); window.removeEventListener('hashchange', fromHash); };
   }, []);
+  const cal = useCalendar();
+  const mailErrors = (cal.data?.items || []).filter((i) => i.alert).length;
   const loading = useRef(false);
 
   const load = useCallback(async () => {
@@ -970,16 +875,24 @@ export default function Dashboard() {
 
   if (tab === 'tasks') {
     return (
-      <main className="shell">
-        <Tabs tab={tab} setTab={setTab} openCount={openCount} />
-        <TasksPage clock={clock} />
+      <main className="shell shell-page">
+        <Tabs tab={tab} setTab={setTab} openCount={openCount} errors={mailErrors} />
+        <iframe src="/veruca-tasks" title="Veruca's Task List" className="page-frame" />
+      </main>
+    );
+  }
+  if (tab === 'katya') {
+    return (
+      <main className="shell shell-wide">
+        <Tabs tab={tab} setTab={setTab} openCount={openCount} errors={mailErrors} />
+        <KatyaPage {...cal} />
       </main>
     );
   }
 
   return (
     <main className="shell">
-      <Tabs tab={tab} setTab={setTab} openCount={openCount} />
+      <Tabs tab={tab} setTab={setTab} openCount={openCount} errors={mailErrors} />
       <header className="hero">
         <p className="eyebrow">
           {longDay.format(new Date(clock))} · {timeFmt.format(new Date(clock))}
