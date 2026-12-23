@@ -781,11 +781,9 @@ function TasksPage({ clock }) {
   }, [load]);
   useEffect(() => {
     load();
-    check(true);
     const a = setInterval(() => { if (!document.hidden) load(); }, 5000);
-    const b = setInterval(() => { if (!document.hidden) check(true); }, 10 * 60_000);
-    return () => { clearInterval(a); clearInterval(b); };
-  }, [load, check]);
+    return () => clearInterval(a);
+  }, [load]);
   async function send(payload) {
     await fetch('/api/tasks', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) }).catch(() => {});
     load();
@@ -879,9 +877,12 @@ export default function Dashboard() {
   useEffect(() => {
     if (location.hash === '#tasks') setTabState('tasks');
     const f = () => fetch('/api/tasks', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((d) => d && setOpenCount(d.tasks.filter((t) => t.status === 'open' || t.status === 'active').length)).catch(() => {});
+    const intake = () => fetch('/api/tasks/intake', { method: 'POST' }).then(f).catch(() => {});
     f();
+    intake();
     const t = setInterval(f, 30000);
-    return () => clearInterval(t);
+    const n = setInterval(intake, 10 * 60_000);
+    return () => { clearInterval(t); clearInterval(n); };
   }, []);
   const loading = useRef(false);
 
