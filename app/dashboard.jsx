@@ -832,7 +832,7 @@ function TasksPage({ clock }) {
               <p className="tasks-m">
                 <span className="chip">{t.area}</span>
                 {t.from ? <span>{t.from}</span> : null}
-                <span>{src(t)}</span>
+                {src(t) !== t.from ? <span>{src(t)}</span> : null}
                 <span>{t.status === 'active' ? 'timing now' : when(t.receivedAt, clock)}</span>
                 {t.link && t.link.startsWith('https://') ? <a href={t.link} target="_blank" rel="noopener noreferrer">Open message ↗</a> : null}
               </p>
