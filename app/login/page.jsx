@@ -13,7 +13,7 @@ export default async function Login({ searchParams }) {
         ) : (
           <>
             <input className="field" type="password" name="password" placeholder="Password" autoFocus aria-label="Password" />
-            {params?.wrong ? <p className="warn">That password is wrong.</p> : null}
+            {params?.wrong ? <p className="warn">{params.wrong === '2' ? 'Too many wrong passwords. Wait 15 minutes and try again.' : 'That password is wrong.'}</p> : null}
             <button className="btn btn-primary" type="submit">Sign in</button>
           </>
         )}

@@ -1,5 +1,6 @@
 'use client';
 
+import ConradPage, { shrink, Linked } from './conrad';
 import KatyaPage, { useCalendar } from './katya';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -32,7 +33,7 @@ function safe(url) {
   return typeof url === 'string' && /^https:\/\//i.test(url) ? url : null;
 }
 
-const KIND_ICON = { Outlook: 'O', Teams: 'T', Run: 'R', 'Claude Code': 'C', Claude: 'C', You: 'Y', GitHub: 'G', Katya: 'K', Veruca: 'V' };
+const KIND_ICON = { Outlook: 'O', Teams: 'T', Run: 'R', 'Claude Code': 'C', Claude: 'C', You: 'Y', GitHub: 'G', Katya: 'K', Veruca: 'V', Conrad: 'C', Lukas: 'L' };
 
 function Chip({ tone = 'plain', children }) {
   return (
@@ -277,6 +278,25 @@ function Chat({ m, clock, onChange, team }) {
   const [canTalk, setCanTalk] = useState(false);
   const [listening, setListening] = useState(false);
   const rec = useRef(null);
+  const boss = m.id === 'conrad';
+  const max = boss ? 8000 : 2000;
+  const [pics, setPics] = useState([]);
+  const input = useRef(null);
+  const file = useRef(null);
+  async function addPics(files) {
+    const list = [...files].filter((f) => f.type.startsWith('image/')).slice(0, 4);
+    if (!boss || !list.length) return;
+    try {
+      const next = await Promise.all(list.map(shrink));
+      setPics((cur) => [...cur, ...next].slice(0, 4));
+    } catch (e) { setErr(String(e.message || 'Could not read that picture.')); }
+  }
+  useEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = Math.min(el.scrollHeight + 2, 180) + 'px';
+  }, [text]);
   useEffect(() => {
     setCanTalk(typeof window !== 'undefined' && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition));
     return () => { try { rec.current?.abort(); } catch {} };
@@ -293,7 +313,7 @@ function Chat({ m, clock, onChange, team }) {
     r.onresult = (e) => {
       let said = '';
       for (let i = 0; i < e.results.length; i++) said += e.results[i][0].transcript;
-      setText((base + said).replace(/\s+/g, ' ').slice(0, 2000));
+      setText((base + said).replace(/\s+/g, ' ').slice(0, max));
     };
     r.onerror = (e) => {
       if (e.error === 'not-allowed' || e.error === 'service-not-allowed') setErr('Microphone access is off for this site. Allow it in your browser settings.');
@@ -345,6 +365,11 @@ function Chat({ m, clock, onChange, team }) {
     [m.id]
   );
   useEffect(() => { refresh(); }, [refresh]);
+  useEffect(() => {
+    if (!boss) return undefined; // his jobs finish on their own time, so keep looking
+    const t = setInterval(() => { if (!document.hidden) refresh(); }, 6000);
+    return () => clearInterval(t);
+  }, [boss, refresh]);
   async function act(id, action) {
     setBusy(true);
     setErr(null);
@@ -419,22 +444,24 @@ function Chat({ m, clock, onChange, team }) {
   async function submit(e) {
     e.preventDefault();
     const t = text.trim();
-    if (!t || busy) return;
+    if ((!t && !pics.length) || busy) return;
+    const sendPics = pics;
+    setPics([]);
     try { rec.current?.stop(); } catch {}
     setBusy(true);
     setErr(null);
     setText('');
     fresh.current.add('tmp');
     setShown((cur) => new Set([...cur, 'tmp']));
-    setMsgs((cur) => [...(cur || []), { id: 'tmp', role: 'user', text: t, at: new Date().toISOString() }]);
+    setMsgs((cur) => [...(cur || []), { id: 'tmp', role: 'user', text: t, pics: sendPics, at: new Date().toISOString() }]);
     try {
-      const res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: m.id, text: t }) });
+      const res = await fetch('/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent: m.id, text: t, ...(sendPics.length ? { images: sendPics } : {}) }) });
       const body = await res.json().catch(() => ({}));
       apply(body);
       if (!res.ok) throw new Error(body.error || 'Not sent');
       onChange();
     } catch (e2) {
-      setErr(String(e2.message || e2));
+      setErr(/did not match|JSON|fetch/i.test(String(e2.message)) ? 'The connection dropped. The answer will still show here if it was sent.' : String(e2.message || e2));
     } finally {
       setBusy(false);
     }
@@ -446,7 +473,7 @@ function Chat({ m, clock, onChange, team }) {
   const recent = (i) => i.doneAt && clock - Date.parse(i.doneAt) < 6 * 3600_000;
   const queued = (m.instructions || []).filter((i) => i.status === 'open' || i.status === 'in_progress' || (['done', 'failed', 'declined'].includes(i.status) && recent(i)));
   const all = msgs || [];
-  const list = all.filter((x) => shown.has(x.id) && !(x.id === 'tmp' && all.some((y) => y.id !== 'tmp' && y.role === 'user' && y.text === x.text)));
+  const list = all.filter((x) => shown.has(x.id) && !(x.id === 'tmp' && all.some((y) => y.id !== 'tmp' && y.role === 'user' && y.text === x.text && Date.parse(y.at) > Date.parse(x.at) - 60_000)));
   return (
     <div className={'chat' + (full ? ' chat-full' : '')} ref={wrap} role={full ? 'dialog' : undefined} aria-modal={full ? 'true' : undefined} aria-label={full ? 'Chat with ' + m.name : undefined}>
       {full ? (
@@ -464,7 +491,7 @@ function Chat({ m, clock, onChange, team }) {
       )}
       <div className="chat-thread" ref={box}>
         {msgs === null ? <p className="chat-empty">Loading…</p> : null}
-        {msgs && !list.length ? <p className="chat-empty">Message {m.name}. {m.id === 'team' ? 'They answer' : m.id === 'lukas' ? 'He answers' : 'She answers'} in seconds.</p> : null}
+        {msgs && !list.length ? <p className="chat-empty">Message {m.name}. {m.id === 'team' ? 'They answer' : m.id === 'lukas' || boss ? 'He answers' : 'She answers'} in seconds.</p> : null}
         {list.map((x, i) => {
           if (x.role === 'event') return <p key={x.id + '-' + i} className="chat-note">{x.text}</p>;
           if (x.role === 'note') return <p key={x.id + '-' + i} className="chat-note">In Claude chat · {x.text}</p>;
@@ -476,7 +503,8 @@ function Chat({ m, clock, onChange, team }) {
               {!mine ? (nextSame ? <span className="bubble-av-gap" /> : <img className="bubble-av" src={team ? team[x.speaker]?.avatar || '' : m.avatar} alt="" aria-hidden="true" />) : null}
               <span className={'bubble' + (nextSame ? '' : ' bubble-tail')}>
                 {team && !mine && x.speaker && !prevSame ? <b className="bubble-who">{team[x.speaker]?.name || x.speaker}</b> : null}
-                {x.text}
+                {(x.pics || (x.images || []).map((id) => '/api/image/' + id)).map((src, k) => <a key={k} href={src.startsWith('/') ? src : undefined} target="_blank" rel="noopener noreferrer"><img className="bubble-pic" src={src} alt="Picture you sent" /></a>)}
+                <Linked text={x.text} />
               </span>
             </div>
           );
@@ -517,14 +545,28 @@ function Chat({ m, clock, onChange, team }) {
       ) : null}
       {err ? <p className="warn">{err}</p> : null}
       {!connected ? <a className="chat-connect" href="/api/ms/connect">Connect Microsoft so {m.name} can send and draft ↗</a> : null}
-      <form className="chat-form" onSubmit={submit}>
-        <input className="chat-input" value={text} onChange={(e) => setText(e.target.value)} placeholder={listening ? 'Listening…' : 'Message ' + m.name} aria-label={'Message ' + m.name} maxLength={2000} enterKeyHint="send" />
+      {pics.length ? (
+        <div className="chat-pics">
+          {pics.map((p, i) => <button key={i} type="button" aria-label="Remove picture" onClick={() => setPics((c) => c.filter((_, k) => k !== i))}><img src={p} alt="" /><span aria-hidden="true">×</span></button>)}
+        </div>
+      ) : null}
+      <form className="chat-form" onSubmit={submit} onDragOver={(e) => { if (boss) e.preventDefault(); }} onDrop={(e) => { if (boss) { e.preventDefault(); addPics(e.dataTransfer.files); } }}>
+        {boss ? (
+          <>
+            <input ref={file} type="file" accept="image/*" multiple hidden onChange={(e) => { addPics(e.target.files); e.target.value = ''; }} />
+            <button className="chat-mic" type="button" aria-label="Add a picture" onClick={() => file.current?.click()}>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            </button>
+          </>
+        ) : null}
+        <textarea ref={input} rows={1} className="chat-input" onPaste={(e) => { if (boss && e.clipboardData.files.length) { e.preventDefault(); addPics(e.clipboardData.files); } }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) submit(e); }} value={text} onChange={(e) => setText(e.target.value)} placeholder={listening ? 'Listening…' : 'Message ' + m.name} aria-label={'Message ' + m.name} maxLength={max} enterKeyHint="send" />
         {canTalk ? (
           <button className={'chat-mic' + (listening ? ' chat-mic-on' : '')} type="button" onClick={talk} aria-label={listening ? 'Stop dictation' : 'Dictate a message'} aria-pressed={listening}>
             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3" /></svg>
           </button>
         ) : null}
-        <button className="chat-send" type="submit" disabled={busy || !text.trim()} aria-label="Send">↑</button>
+        <button className="chat-send" type="submit" disabled={busy || (!text.trim() && !pics.length)} aria-label="Send">↑</button>
       </form>
       {queued.length ? (
         <ul className="chat-queue">
@@ -532,7 +574,7 @@ function Chat({ m, clock, onChange, team }) {
             <li key={i.id}>
               <span>
                 {i.status === 'open' ? 'Queued: ' : i.status === 'in_progress' ? 'Working on: ' : ''}
-                {i.text.replace(/^From chat: /, '')}
+                {i.text.replace(/^From chat: /, '').split('\n')[0]}
                 {i.result && i.status !== 'open' ? <em className="chat-result"> {i.result}</em> : null}
               </span>
               {i.status === 'open' ? <button className="btn btn-ghost" onClick={() => cancel(i.id)}>Cancel</button> : <Chip tone={INSTR_TONE[i.status] || 'plain'}>{INSTR_LABEL[i.status] || i.status}</Chip>}
@@ -703,8 +745,9 @@ function ManagerCard({ m, clock, onChange }) {
           )}
         </>
       ) : (
-        <p className="manager-headline manager-quiet">No report yet. The first one lands after the next run.</p>
+        <p className="manager-headline manager-quiet" hidden={m.id === 'conrad' || m.id === 'lukas'}>No report yet. The first one lands after the next run.</p>
       )}
+      {m.id === 'conrad' ? <p className="manager-headline manager-quiet">Runs the operation and builds what you ask for. <a href="#conrad">Open his page</a></p> : null}
       <Chat m={m} clock={clock} onChange={onChange} />
       {m.id === 'veruca' ? <TaskList clock={clock} /> : null}
       {m.id === 'veruca' ? <Journal clock={clock} /> : null}
@@ -747,11 +790,14 @@ function LinkList({ items, empty, render }) {
   return <ul className="rows">{items.map(render)}</ul>;
 }
 
-const TABS = ['dash', 'tasks', 'katya'];
+const TABS = ['dash', 'conrad', 'tasks', 'katya'];
 function Tabs({ tab, setTab, openCount, errors }) {
   return (
     <nav className="tabs-top" aria-label="Views">
       <button type="button" className={'tab-top' + (tab === 'dash' ? ' on' : '')} onClick={() => setTab('dash')}>Command Center</button>
+      <button type="button" className={'tab-top' + (tab === 'conrad' ? ' on' : '')} onClick={() => setTab('conrad')}>
+        <img src="/conrad.png" alt="" aria-hidden="true" className="tab-av" />Conrad
+      </button>
       <button type="button" className={'tab-top' + (tab === 'tasks' ? ' on' : '')} onClick={() => setTab('tasks')}>
         <img src="/veruca.png" alt="" aria-hidden="true" className="tab-av" />Veruca's Task List{openCount ? <span className="tab-n">{openCount}</span> : null}
       </button>
@@ -878,6 +924,15 @@ export default function Dashboard() {
       <main className="shell shell-page">
         <Tabs tab={tab} setTab={setTab} openCount={openCount} errors={mailErrors} />
         <iframe src="/veruca-tasks" title="Veruca's Task List" className="page-frame" />
+      </main>
+    );
+  }
+  if (tab === 'conrad') {
+    const me = state?.managers?.find((x) => x.id === 'conrad') || { id: 'conrad', name: 'Conrad', avatar: '/conrad.png' };
+    return (
+      <main className="shell shell-page">
+        <Tabs tab={tab} setTab={setTab} openCount={openCount} errors={mailErrors} />
+        <ConradPage chat={<Chat m={me} clock={clock} onChange={load} />} />
       </main>
     );
   }

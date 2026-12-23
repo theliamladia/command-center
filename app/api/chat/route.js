@@ -3,6 +3,7 @@ import { isSignedIn, isPushAllowed } from '@/lib/auth';
 import { managerById } from '@/lib/managers';
 import { history, reply, addNote, teamReply } from '@/lib/chat';
 import { pending, pendingAll } from '@/lib/actions';
+import { saveImages } from '@/lib/coo';
 import { connected } from '@/lib/msuser';
 
 async function view(id) {
@@ -15,7 +16,7 @@ async function view(id) {
 }
 
 export const dynamic = 'force-dynamic';
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 export async function GET(request) {
   if (!isPushAllowed(request) && !(await isSignedIn())) return NextResponse.json({ error: 'signed out' }, { status: 401 });
@@ -51,9 +52,13 @@ export async function POST(request) {
   const agent = managerById(String(body.agent || ''));
   const text = String(body.text || '').trim();
   if (!agent) return NextResponse.json({ error: 'unknown agent' }, { status: 400 });
-  if (!text) return NextResponse.json({ error: 'message is empty' }, { status: 400 });
+  let images = [];
+  if (agent.id === 'conrad' && Array.isArray(body.images)) {
+    try { images = await saveImages(body.images); } catch (e) { return NextResponse.json({ error: String(e.message || e) }, { status: 400 }); }
+  }
+  if (!text && !images.length) return NextResponse.json({ error: 'message is empty' }, { status: 400 });
   try {
-    await reply(agent.id, text);
+    await reply(agent.id, text, images);
     return NextResponse.json(await view(agent.id));
   } catch (e) {
     return NextResponse.json({ error: String(e.message || e), ...(await view(agent.id).catch(() => ({ messages: [] }))) }, { status: 502 });
