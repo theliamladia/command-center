@@ -780,6 +780,7 @@ body.chat-full-open .manager { backdrop-filter: none; }
 .kat-list li:first-child { border-top: 0; }
 .kat-bad { background: rgba(255, 125, 110, 0.09); }
 .kat-what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.kat .kat-sub { color: var(--ink-2); font-size: 13px; }
 .kat-when { color: var(--mute); font-size: 13px; text-align: right; }
 .kat-st { flex: none; width: 88px; font-size: 13px; font-weight: 600; color: var(--mute); }
 .kat-st-launched { color: var(--ok); }

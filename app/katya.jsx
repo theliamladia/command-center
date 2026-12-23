@@ -96,7 +96,7 @@ export default function KatyaPage({ data, error, reload }) {
               <li key={i.id} className={i.state === 'error' ? 'kat-bad' : ''}>
                 <span className={'kat-st kat-st-' + i.state}>{STATE[i.state]}</span>
                 <i className="kat-dot" style={{ background: color(i) }} />
-                <span className="kat-what"><Proof i={i}>{i.title}</Proof><small>{i.note}</small></span>
+                <span className="kat-what"><Proof i={i}>{i.title}</Proof>{i.subject ? <small className="kat-sub">Subject: {i.subject}</small> : null}<small>{i.note}</small></span>
                 <span className="kat-when">{i.send_time ? dateOf(i.send_time) + ', ' + clockOf(i.send_time) : 'No send time'}</span>
               </li>
             ))}
@@ -140,6 +140,7 @@ export function useCalendar() {
       const b = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(b.error || 'error ' + r.status);
       setData(b); setError(null);
+      if (b.stale) setTimeout(reload, 15_000);
     } catch (e) { setError(String(e.message || e)); }
   }, []);
   useEffect(() => {
