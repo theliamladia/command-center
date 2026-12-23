@@ -13,6 +13,41 @@ function Proof({ i, children, ...p }) {
   return i.proof_link ? <a href={i.proof_link} target="_blank" rel="noopener noreferrer" {...p}>{children}</a> : <span {...p}>{children}</span>;
 }
 
+const daysTo = (t) => { const n = Math.round((Date.parse(dayKey(t)) - Date.parse(dayKey(Date.now()))) / 86_400_000); return n <= 0 ? 'a few hours' : n === 1 ? '1 day' : n + ' days'; };
+
+// Opens and closes, and remembers which way he left it on this device.
+function Section({ id, title, note, bad, children }) {
+  const key = 'kat-closed-' + id;
+  const [open, setOpen] = useState(true);
+  useEffect(() => { try { if (localStorage.getItem(key)) setOpen(false); } catch {} }, [key]);
+  const flip = () => { const o = !open; setOpen(o); try { o ? localStorage.removeItem(key) : localStorage.setItem(key, '1'); } catch {} };
+  return (
+    <section className="kat-sec">
+      <h2 className="kat-h">
+        <button type="button" aria-expanded={open} aria-controls={'kat-' + id} onClick={flip}>
+          <span className="kat-chev" aria-hidden="true">›</span>{title}<small className={bad ? 'kat-note-bad' : ''}>{note}</small>
+        </button>
+      </h2>
+      <div id={'kat-' + id} hidden={!open}>{children}</div>
+    </section>
+  );
+}
+
+function Rows({ items, color, note }) {
+  return (
+    <ul className="kat-list">
+      {items.map((i) => (
+        <li key={i.id} className={i.state === 'error' ? 'kat-bad' : ''}>
+          <span className={'kat-st kat-st-' + i.state}>{STATE[i.state]}</span>
+          <i className="kat-dot" style={{ background: color(i) }} />
+          <span className="kat-what"><Proof i={i}>{i.title}</Proof>{i.subject ? <small className="kat-sub">Subject: {i.subject}</small> : null}<small>{note(i)}</small></span>
+          <span className="kat-when">{i.send_time ? dateOf(i.send_time) + ', ' + clockOf(i.send_time) : 'No send time'}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export default function KatyaPage({ data, error, reload }) {
   const today = dayKey(Date.now());
   const [month, setMonth] = useState(today.slice(0, 7));
@@ -38,7 +73,9 @@ export default function KatyaPage({ data, error, reload }) {
   const title = first.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', year: 'numeric' });
   // Errors always show, whichever month is open.
   const errors = (data?.items || []).filter((i) => i.alert && (!i.send_time || !dayKey(i.send_time).startsWith(month)));
-  const checks = [...errors, ...inMonth.filter((i) => i.state === 'error'), ...inMonth.filter((i) => i.state !== 'error')];
+  const checks = [...errors, ...inMonth.filter((i) => i.state === 'error'), ...inMonth.filter((i) => ['launched', 'sending'].includes(i.state)).reverse()];
+  const upcoming = items.filter((i) => i.state === 'scheduled');
+  const problems = checks.filter((i) => i.state === 'error').length;
   const sent = inMonth.filter((i) => i.report).reverse();
   const count = (s) => inMonth.filter((i) => i.state === s).length;
   return (
@@ -90,19 +127,15 @@ export default function KatyaPage({ data, error, reload }) {
           </div>
           {!inMonth.length ? <p className="tasks-empty">Nothing on the calendar for {title}.</p> : null}
 
-          <h2 className="kat-h">Launch check <small>{[count('error') + errors.length ? count('error') + errors.length + ' with a problem' : 'no problems', count('launched') + ' launched', count('scheduled') + ' scheduled'].join(' · ')}</small></h2>
-          <ul className="kat-list">
-            {checks.map((i) => (
-              <li key={i.id} className={i.state === 'error' ? 'kat-bad' : ''}>
-                <span className={'kat-st kat-st-' + i.state}>{STATE[i.state]}</span>
-                <i className="kat-dot" style={{ background: color(i) }} />
-                <span className="kat-what"><Proof i={i}>{i.title}</Proof>{i.subject ? <small className="kat-sub">Subject: {i.subject}</small> : null}<small>{i.note}</small></span>
-                <span className="kat-when">{i.send_time ? dateOf(i.send_time) + ', ' + clockOf(i.send_time) : 'No send time'}</span>
-              </li>
-            ))}
-          </ul>
+          <Section id="upcoming" title="Upcoming" note={upcoming.length ? `${upcoming.length} scheduled, all months` : 'nothing scheduled'}>
+            {upcoming.length ? <Rows items={upcoming} color={color} note={(i) => 'In ' + daysTo(i.send_time)} /> : <p className="tasks-empty">Nothing is scheduled in Mailchimp.</p>}
+          </Section>
 
-          <h2 className="kat-h">Reports <small>emails that went out in {title}</small></h2>
+          <Section id="launch" title="Launch check" bad={problems > 0} note={[title, problems ? problems + ' with a problem' : 'no problems', count('launched') + ' launched'].join(' · ')}>
+            {checks.length ? <Rows items={checks} color={color} note={(i) => i.note} /> : <p className="tasks-empty">Nothing has been due to go out in {title}{month > today.slice(0, 7) ? ' yet' : ''}.</p>}
+          </Section>
+
+          <Section id="reports" title="Reports" note={`${title} · ${sent.length} sent`}>
           {sent.length ? (
             <div className="kat-scroll">
               <table className="kat-table">
@@ -110,7 +143,7 @@ export default function KatyaPage({ data, error, reload }) {
                 <tbody>
                   {sent.map((i) => (
                     <tr key={i.id}>
-                      <th scope="row"><i className="kat-dot" style={{ background: color(i) }} /><span><Proof i={i}>{i.title}</Proof><small>{i.subject}</small></span></th>
+                      <th scope="row"><i className="kat-dot" style={{ background: color(i) }} /><span><Proof i={i}>{i.title}</Proof>{i.subject ? <small className="kat-sub">Subject: {i.subject}</small> : null}</span></th>
                       <td>{dateOf(i.send_time)}</td>
                       <td>{i.report.sent.toLocaleString('en-US')}</td>
                       <td><b>{i.report.open_rate.toFixed(1)}%</b> <small>{i.report.opened}</small></td>
@@ -124,6 +157,7 @@ export default function KatyaPage({ data, error, reload }) {
             </div>
           ) : <p className="tasks-empty">Nothing has gone out in {title}{month > today.slice(0, 7) ? ' yet' : ''}.</p>}
           {sent.length ? <p className="tasks-note">Opens leave out Apple Mail's automatic ones. Clicks can include email security scanners.</p> : null}
+          </Section>
         </>
       )}
     </section>

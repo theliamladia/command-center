@@ -774,7 +774,12 @@ body.chat-full-open .manager { backdrop-filter: none; }
 .kat-pill span { font-size: 11px; }
 .kat-pill.kat-error { box-shadow: 0 0 0 2px var(--bad); }
 .kat-h { margin: 18px 0 0; font-size: 18px; font-weight: 600; }
-.kat-h small { display: inline; margin-left: 8px; font-size: 13px; }
+.kat-h { margin: 10px 0 0; }
+.kat-h button { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 8px 0; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.kat-h small { display: inline; font-size: 13px; }
+.kat-h .kat-note-bad { color: var(--bad); }
+.kat-chev { width: 14px; color: var(--mute); transition: transform 0.15s; }
+.kat-h button[aria-expanded='true'] .kat-chev { transform: rotate(90deg); }
 .kat-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .kat-list li { display: flex; align-items: center; gap: 10px; padding: 9px 14px; border-top: 1px solid var(--line); font-size: 14px; }
 .kat-list li:first-child { border-top: 0; }
