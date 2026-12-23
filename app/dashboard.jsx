@@ -491,7 +491,7 @@ function Chat({ m, clock, onChange, team }) {
       )}
       <div className="chat-thread" ref={box}>
         {msgs === null ? <p className="chat-empty">Loading…</p> : null}
-        {msgs && !list.length ? <p className="chat-empty">Message {m.name}. {m.id === 'team' ? 'They answer' : m.id === 'lukas' || boss ? 'He answers' : 'She answers'} in seconds.</p> : null}
+        {msgs && !list.length ? <p className="chat-empty">Message {m.name}. {boss ? 'He answers within a minute.' : (m.id === 'team' ? 'They answer' : m.id === 'lukas' ? 'He answers' : 'She answers') + ' in seconds.'}</p> : null}
         {list.map((x, i) => {
           if (x.role === 'event') return <p key={x.id + '-' + i} className="chat-note">{x.text}</p>;
           if (x.role === 'note') return <p key={x.id + '-' + i} className="chat-note">In Claude chat · {x.text}</p>;
