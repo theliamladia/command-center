@@ -715,3 +715,36 @@ body.chat-full-open .manager { backdrop-filter: none; }
 .journal-row > span:last-child { overflow-wrap: anywhere; }
 .journal-time { flex: none; font-size: 12px; opacity: 0.5; min-width: 58px; }
 .journal-note { white-space: pre-wrap; }
+
+/* Top tabs (Command Center | Veruca's Task List) */
+.tabs-top { position: sticky; top: 0; z-index: 20; display: flex; gap: 6px; padding: 10px 0; margin-bottom: 8px;
+  background: linear-gradient(var(--bg, #0b0b0d) 70%, transparent); -webkit-app-region: drag; }
+.tab-top { -webkit-app-region: no-drag; display: inline-flex; align-items: center; gap: 8px; font: inherit; font-size: 14px; font-weight: 600;
+  color: inherit; opacity: 0.6; background: transparent; border: 1px solid transparent; border-radius: 999px; padding: 7px 14px; cursor: pointer; }
+.tab-top.on { opacity: 1; background: rgba(255,255,255,0.08); border-color: var(--line); }
+.tab-av { width: 20px; height: 20px; border-radius: 50%; }
+.tab-n { font-size: 11px; background: #0a84ff; color: #fff; border-radius: 999px; padding: 1px 7px; }
+
+/* Tasks tab */
+.tasks-page { display: flex; flex-direction: column; gap: 14px; }
+.tasks-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.tasks-av { width: 56px; height: 56px; border-radius: 50%; border: 2px solid rgba(127,212,163,0.8); }
+.tasks-title { margin: 0; font-size: 32px; }
+.tasks-head .lede { margin: 2px 0 0; }
+.tasks-sync { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+.tasks-note { font-size: 13px; opacity: 0.65; }
+.tasks-add select { background: rgba(255,255,255,0.05); border: 1px solid var(--line); border-radius: 10px; color: inherit; font: inherit; font-size: 14px; padding: 8px; }
+.tasks-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.tasks-row { display: flex; align-items: flex-start; gap: 12px; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; background: rgba(255,255,255,0.02); }
+.tasks-active { border-color: rgba(127,212,163,0.7); }
+.tasks-what { flex: 1; min-width: 0; }
+.tasks-t { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.tasks-d { margin: 2px 0 0; font-size: 14px; opacity: 0.7; overflow-wrap: anywhere; }
+.tasks-m { margin: 4px 0 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; opacity: 0.65; }
+.tasks-m a { color: inherit; }
+.tasks-x { flex: none; font-size: 12px; }
+.tasks-empty { opacity: 0.6; padding: 8px 2px; }
+.tasks-done summary { cursor: pointer; font-size: 13px; opacity: 0.7; }
+.tasks-done ul { margin: 8px 0 0; padding-left: 18px; font-size: 14px; opacity: 0.8; }
+.link { background: none; border: 0; padding: 0; color: #0a84ff; cursor: pointer; font: inherit; font-size: 12px; margin-left: 6px; }
+.chip { border: 1px solid var(--line); border-radius: 999px; padding: 0 8px; }
