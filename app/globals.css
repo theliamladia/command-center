@@ -850,3 +850,11 @@ textarea.chat-input { display: block; resize: none; padding: 8px 14px; line-heig
   .con-chat { height: calc(100dvh - 84px); }
   .con-side { overflow: visible; padding-top: 24px; }
 }
+
+.chat-notes { margin: 8px auto; max-width: 90%; font-size: 12px; color: var(--mute); }
+.chat-notes summary { cursor: pointer; text-align: center; list-style: none; padding: 4px 10px; }
+.chat-notes summary::-webkit-details-marker { display: none; }
+.chat-notes summary::after { content: '  +'; }
+.chat-notes[open] summary::after { content: '  \2212'; }
+.chat-notes summary:hover { color: var(--ink-2); }
+.chat-notes p { margin: 6px 0 0; line-height: 1.45; overflow-wrap: anywhere; }

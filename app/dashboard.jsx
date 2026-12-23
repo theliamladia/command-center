@@ -494,7 +494,19 @@ function Chat({ m, clock, onChange, team }) {
         {msgs && !list.length ? <p className="chat-empty">Message {m.name}. {boss ? 'He answers within a minute.' : (m.id === 'team' ? 'They answer' : m.id === 'lukas' ? 'He answers' : 'She answers') + ' in seconds.'}</p> : null}
         {list.map((x, i) => {
           if (x.role === 'event') return <p key={x.id + '-' + i} className="chat-note">{x.text}</p>;
-          if (x.role === 'note') return <p key={x.id + '-' + i} className="chat-note">In Claude chat · {x.text}</p>;
+          if (x.role === 'note') {
+            // Notes between a manager's two copies: one quiet line per run of notes, opened on click.
+            if (list[i - 1]?.role === 'note') return null;
+            let end = i;
+            while (list[end + 1]?.role === 'note') end++;
+            const notes = list.slice(i, end + 1);
+            return (
+              <details key={'notes-' + x.id} className="chat-notes">
+                <summary>{notes.length === 1 ? '1 note' : notes.length + ' notes'} from the Claude app</summary>
+                {notes.map((n) => <p key={n.id}>{n.text.replace(/^From the Claude app:\s*/i, '')}</p>)}
+              </details>
+            );
+          }
           const mine = x.role === 'user';
           const nextSame = list[i + 1] && list[i + 1].role === x.role && list[i + 1].speaker === x.speaker;
           const prevSame = list[i - 1] && list[i - 1].role === x.role && list[i - 1].speaker === x.speaker;
