@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { isSignedIn, isPushAllowed } from '@/lib/auth';
-import { workshopPack, workshopOn, connectWorkshop, startWaiting, updateJob, saveHandbook, say } from '@/lib/coo';
+import { workshopPack, workshopPrompt, workshopOn, connectWorkshop, startWaiting, updateJob, saveHandbook, say } from '@/lib/coo';
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
 
 // With the push key: the workshop session. Signed in: Liam's own page.
 export async function GET(request) {
   if (isPushAllowed(request)) return NextResponse.json(await workshopPack(new URL(request.url).origin), { headers: { 'cache-control': 'no-store' } });
-  if (await isSignedIn()) return NextResponse.json({ workshop: await workshopOn() });
+  if (await isSignedIn()) return NextResponse.json({ workshop: await workshopOn(), prompt: await workshopPrompt() });
   return NextResponse.json({ error: 'signed out' }, { status: 401 });
 }
 export async function POST(request) {

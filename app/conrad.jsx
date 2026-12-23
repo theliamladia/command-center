@@ -34,11 +34,13 @@ const DOES = [
 
 function Workshop() {
   const [on, setOn] = useState(null);
-  const [url, setUrl] = useState('https://api.anthropic.com/v1/claude_code/routines/trig_01ASabcjuPqDMqGQP2ogr8Cu/fire');
+  const [url, setUrl] = useState('');
   const [token, setToken] = useState('');
+  const [prompt, setPrompt] = useState('');
+  const [copied, setCopied] = useState(false);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
-  const load = useCallback(() => fetch('/api/coo', { cache: 'no-store' }).then((r) => r.json()).then((b) => setOn(Boolean(b.workshop))).catch(() => {}), []);
+  const load = useCallback(() => fetch('/api/coo', { cache: 'no-store' }).then((r) => r.json()).then((b) => { setOn(Boolean(b.workshop)); setPrompt(b.prompt || ''); }).catch(() => {}), []);
   useEffect(() => { load(); }, [load]);
   async function save(e) {
     e.preventDefault();
@@ -52,10 +54,11 @@ function Workshop() {
   if (on === null) return null;
   const form = (
     <form className="ws-form" onSubmit={save}>
-      <label>Key<input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="sk-ant-…" autoComplete="off" /></label>
+      <button className="btn" type="button" disabled={!prompt} onClick={async () => { try { await navigator.clipboard.writeText(prompt); setCopied(true); setTimeout(() => setCopied(false), 2500); } catch { setMsg('Copying is blocked in this browser. Open this page in Chrome or Safari.'); } }}>{copied ? 'Copied' : 'Copy the instructions'}</button>
+      <label>Fire URL<input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://api.anthropic.com/v1/…" autoComplete="off" /></label>
+      <label>Token<input type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="sk-ant-…" autoComplete="off" /></label>
       <button className="btn btn-primary" type="submit" disabled={busy || !url || !token}>{busy ? 'Testing…' : 'Connect'}</button>
       {msg ? <p className="warn">{msg}</p> : null}
-      <details><summary>Change the address</summary><label><input value={url} onChange={(e) => setUrl(e.target.value)} aria-label="Workshop address" autoComplete="off" /></label></details>
     </form>
   );
   return (
